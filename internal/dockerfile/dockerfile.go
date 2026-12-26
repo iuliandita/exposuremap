@@ -45,7 +45,9 @@ func Parse(content []byte) Document {
 			if seenFrom {
 				continue
 			}
-			parseArg(rest, document.defaults)
+			if !parseArgs(rest, document.defaults) {
+				document.supported = false
+			}
 		}
 	}
 	return document
@@ -138,16 +140,30 @@ func parseFrom(rest string) stage {
 	return stage{name: alias, image: image, exact: true}
 }
 
-func parseArg(rest string, defaults map[string]string) {
+// parseArgs handles plain declarations in order. When a multi-argument
+// instruction needs shell parsing, the caller cannot trust FROM fallbacks.
+func parseArgs(rest string, defaults map[string]string) bool {
 	fields := strings.Fields(rest)
-	if len(fields) != 1 {
-		return
+	if len(fields) == 1 {
+		parseArg(fields[0], defaults)
+		return true
 	}
-	name, value, hasValue := strings.Cut(fields[0], "=")
-	if !validVariableName(name) {
-		return
+	if len(fields) == 0 || strings.ContainsAny(rest, "\"'\\$") {
+		return false
 	}
-	if !hasValue {
+	for _, field := range fields {
+		name, _, _ := strings.Cut(field, "=")
+		if !validVariableName(name) {
+			return false
+		}
+		parseArg(field, defaults)
+	}
+	return true
+}
+
+func parseArg(field string, defaults map[string]string) {
+	name, value, hasValue := strings.Cut(field, "=")
+	if !validVariableName(name) || !hasValue {
 		return
 	}
 	if strings.Contains(value, "$") {

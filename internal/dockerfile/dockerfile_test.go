@@ -95,6 +95,19 @@ func TestArgDefaultResolvesFrom(t *testing.T) {
 	requireImage(t, content, "", nil, "postgres:16")
 }
 
+func TestArgLineWithSeveralDeclarations(t *testing.T) {
+	content := "ARG BASE=alpine:3.20 TAG=3.20 FEATURE\nFROM ${BASE:-postgres:16}\n"
+	requireImage(t, content, "", nil, "alpine:3.20")
+	requireImage(t, content, "", map[string]string{"BASE": "redis:7"}, "redis:7")
+
+	content = "ARG IMAGE=alpine TAG=3.20\nFROM ${IMAGE}:${TAG}\n"
+	requireImage(t, content, "", nil, "alpine:3.20")
+}
+
+func TestUnrecognizedArgLineHasNoImage(t *testing.T) {
+	requireNoImage(t, "ARG BASE=alpine:3.20 OTHER='two words'\nFROM ${BASE:-postgres:16}\n", "", nil)
+}
+
 func TestExplicitArgOverridesDefault(t *testing.T) {
 	content := "ARG BASE=postgres:16\nFROM ${BASE}\n"
 	requireImage(t, content, "", map[string]string{"BASE": "mysql:8"}, "mysql:8")
