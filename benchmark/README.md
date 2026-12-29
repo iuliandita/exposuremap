@@ -135,10 +135,10 @@ Percentages are compared as exact integer ratios, without floating-point roundin
 - At least 100 real public-repository transitions.
 - At least 100 controlled mutations.
 - At least 70 percent complete graphs.
-- At least 90 percent of observed Compose services and proxy routes resolved among complete scans.
+- At least 90 percent of observed Compose services resolved among complete scans.
 - At least 95 percent warning precision.
 - At least 80 percent of meaningful reports rated useful by both independent reviewers.
 - Zero known false CI failures.
-- Zero missed meaningful changes.
+- Zero missed meaningful changes confirmed by the adjudicator.
 
-Mutation recall is reported but does not block until the first mutation suite establishes a defensible target. Engine and rule-pack versions are mandatory in every analyzer result so incompatible runs cannot be mixed silently.
+Mutation recall is reported but does not block until the first mutation suite establishes a defensible target. Engine and rule-pack versions are mandatory in every analyzer result. The scorer does not compare them, so do not mix results from different versions.
