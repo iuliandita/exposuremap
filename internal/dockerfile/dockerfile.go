@@ -12,10 +12,17 @@ type stage struct {
 	exact bool
 }
 
+// A default can be unknown when an ARG instruction needs shell evaluation.
+// Treating it as absent would let a FROM fallback silently choose the wrong image.
+type argDefault struct {
+	value   string
+	unknown bool
+}
+
 // Document is the parsed stage model of one Dockerfile.
 type Document struct {
 	stages    []stage
-	defaults  map[string]string
+	defaults  map[string]argDefault
 	supported bool
 }
 
@@ -24,7 +31,7 @@ var heredocPattern = regexp.MustCompile(`<<-?\s*["']?[A-Za-z_][A-Za-z0-9_]*["']?
 // Parse lexes one Dockerfile into a stage model. Unsupported constructs mark the
 // whole document unsupported instead of producing approximate facts.
 func Parse(content []byte) Document {
-	document := Document{defaults: map[string]string{}, supported: true}
+	document := Document{defaults: map[string]argDefault{}, supported: true}
 	lines := logicalLines(string(content))
 	seenFrom := false
 	for _, line := range lines {
@@ -45,9 +52,7 @@ func Parse(content []byte) Document {
 			if seenFrom {
 				continue
 			}
-			if !parseArgs(rest, document.defaults) {
-				document.supported = false
-			}
+			parseArgs(rest, document.defaults)
 		}
 	}
 	return document
@@ -140,37 +145,59 @@ func parseFrom(rest string) stage {
 	return stage{name: alias, image: image, exact: true}
 }
 
-// parseArgs handles plain declarations in order. When a multi-argument
-// instruction needs shell parsing, the caller cannot trust FROM fallbacks.
-func parseArgs(rest string, defaults map[string]string) bool {
-	fields := strings.Fields(rest)
-	if len(fields) == 1 {
-		parseArg(fields[0], defaults)
-		return true
-	}
-	if len(fields) == 0 || strings.ContainsAny(rest, "\"'\\$") {
-		return false
-	}
+// Only a FROM using a name on an unsupported ARG line needs to be
+// unresolved. Leave unrelated declarations and literal images alone.
+func parseArgs(rest string, defaults map[string]argDefault) {
+	fields := argFields(rest)
+	plain := !strings.ContainsAny(rest, "\"'\\$")
 	for _, field := range fields {
 		name, _, _ := strings.Cut(field, "=")
 		if !validVariableName(name) {
-			return false
+			plain = false
+			break
 		}
-		parseArg(field, defaults)
 	}
-	return true
+	for _, field := range fields {
+		name, value, hasValue := strings.Cut(field, "=")
+		if !validVariableName(name) {
+			continue
+		}
+		if !plain {
+			defaults[name] = argDefault{unknown: true}
+		} else if hasValue {
+			defaults[name] = argDefault{value: value}
+		}
+	}
 }
 
-func parseArg(field string, defaults map[string]string) {
-	name, value, hasValue := strings.Cut(field, "=")
-	if !validVariableName(name) || !hasValue {
-		return
+// Keep quoted and escaped spaces inside a field. For example, the text
+// BASE=demo in DESC="use BASE=demo here" does not redeclare BASE.
+func argFields(rest string) []string {
+	var fields []string
+	var quote byte
+	start := 0
+	for i := 0; i < len(rest); i++ {
+		ch := rest[i]
+		switch {
+		case ch == '\\' && quote != '\'':
+			i++
+		case quote != 0:
+			if ch == quote {
+				quote = 0
+			}
+		case ch == '\'' || ch == '"':
+			quote = ch
+		case ch == ' ' || ch == '\t':
+			if i > start {
+				fields = append(fields, rest[start:i])
+			}
+			start = i + 1
+		}
 	}
-	if strings.Contains(value, "$") {
-		delete(defaults, name)
-		return
+	if start < len(rest) {
+		fields = append(fields, rest[start:])
 	}
-	defaults[name] = value
+	return fields
 }
 
 func logicalLines(content string) []string {
@@ -256,7 +283,7 @@ func trailingEscape(line string, escape byte) bool {
 	return count%2 == 1
 }
 
-func expandReference(expression string, args, defaults map[string]string) (string, bool) {
+func expandReference(expression string, args map[string]string, defaults map[string]argDefault) (string, bool) {
 	var result strings.Builder
 	for index := 0; index < len(expression); {
 		if expression[index] != '$' {
@@ -298,7 +325,7 @@ func expandReference(expression string, args, defaults map[string]string) (strin
 	return result.String(), true
 }
 
-func expandBraced(body string, args, defaults map[string]string) (string, bool) {
+func expandBraced(body string, args map[string]string, defaults map[string]argDefault) (string, bool) {
 	for _, separator := range []string{":-", ":+", "-", "+"} {
 		if position := strings.Index(body, separator); position > 0 {
 			name := body[:position]
@@ -306,7 +333,10 @@ func expandBraced(body string, args, defaults map[string]string) (string, bool) 
 			if !validVariableName(name) || strings.Contains(word, "$") {
 				return "", false
 			}
-			value, set := resolveVariableValue(name, args, defaults)
+			value, set, known := resolveVariableValue(name, args, defaults)
+			if !known {
+				return "", false
+			}
 			switch separator {
 			case ":-":
 				if set && value != "" {
@@ -337,19 +367,17 @@ func expandBraced(body string, args, defaults map[string]string) (string, bool) 
 	return resolveVariable(body, args, defaults)
 }
 
-func resolveVariable(name string, args, defaults map[string]string) (string, bool) {
-	value, ok := resolveVariableValue(name, args, defaults)
-	return value, ok
+func resolveVariable(name string, args map[string]string, defaults map[string]argDefault) (string, bool) {
+	value, set, known := resolveVariableValue(name, args, defaults)
+	return value, set && known
 }
 
-func resolveVariableValue(name string, args, defaults map[string]string) (string, bool) {
-	if value, exists := args[name]; exists {
-		return value, true
+func resolveVariableValue(name string, args map[string]string, defaults map[string]argDefault) (value string, set, known bool) {
+	if override, exists := args[name]; exists {
+		return override, true, true
 	}
-	if value, exists := defaults[name]; exists {
-		return value, true
-	}
-	return "", false
+	d, exists := defaults[name]
+	return d.value, exists, !d.unknown
 }
 
 func variableName(value string) (string, int) {
