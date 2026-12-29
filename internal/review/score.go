@@ -112,25 +112,22 @@ func Score(corpus benchmark.Corpus, results []Result, assessments []Assessment) 
 			errorsFound = append(errorsFound, fmt.Sprintf("case %s requires adjudication", item.ID))
 			continue
 		}
-		if hasAdjudicator && adjudicator.MissedChange {
-			report.MissedChanges++
-		}
-		if len(result.Findings) == 0 {
-			continue
-		}
-
+		hasFindings := len(result.Findings) > 0
 		primary, primaryExists := roles[RolePrimary]
 		secondary, secondaryExists := roles[RoleSecondary]
-		if !primaryExists || !secondaryExists {
+		if hasFindings && (!primaryExists || !secondaryExists) {
 			errorsFound = append(errorsFound, fmt.Sprintf("case %s requires primary and secondary assessments", item.ID))
 			continue
 		}
-		if primary.Reviewer == secondary.Reviewer {
+		if primaryExists && secondaryExists && primary.Reviewer == secondary.Reviewer {
 			errorsFound = append(errorsFound, fmt.Sprintf("case %s requires independent reviewers", item.ID))
 			continue
 		}
 
-		requiresAdjudication := result.ProposedFailure || result.SampledForHuman || hasFailure(result.Findings) || disagree(primary, secondary)
+		requiresAdjudication := primary.MissedChange != secondary.MissedChange
+		if hasFindings {
+			requiresAdjudication = result.ProposedFailure || hasFailure(result.Findings) || disagree(primary, secondary)
+		}
 		if requiresAdjudication && !hasAdjudicator {
 			errorsFound = append(errorsFound, fmt.Sprintf("case %s requires adjudication", item.ID))
 			continue
@@ -138,6 +135,12 @@ func Score(corpus benchmark.Corpus, results []Result, assessments []Assessment) 
 		final := primary
 		if hasAdjudicator {
 			final = adjudicator
+		}
+		if final.MissedChange {
+			report.MissedChanges++
+		}
+		if !hasFindings {
+			continue
 		}
 
 		report.UsefulnessAgreement.Denominator++
@@ -180,7 +183,7 @@ func Score(corpus benchmark.Corpus, results []Result, assessments []Assessment) 
 		report.BlockingReasons = append(report.BlockingReasons, "one or more false CI failures remain")
 	}
 	if report.MissedChanges != 0 {
-		report.BlockingReasons = append(report.BlockingReasons, "one or more adjudicated meaningful changes were missed")
+		report.BlockingReasons = append(report.BlockingReasons, "one or more meaningful changes were missed")
 	}
 	report.Passed = len(report.BlockingReasons) == 0
 	return report, nil

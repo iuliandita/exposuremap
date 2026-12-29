@@ -143,21 +143,92 @@ func TestScoreAllowsOnlyAdjudicatorForSampledCaseWithoutFindings(t *testing.T) {
 	assertRatio(t, "usefulness", report.UsefulnessAgreement, 8, 10)
 }
 
-func TestScoreBlocksAdjudicatedMissedChange(t *testing.T) {
-	corpus, results, assessments := exactGateFixture()
-	for index := range assessments {
-		if assessments[index].CaseID == "case-20" && assessments[index].Role == review.RoleAdjudicator {
-			assessments[index].MissedChange = true
-		}
+func TestScoreMissedChanges(t *testing.T) {
+	tests := []struct {
+		name              string
+		caseID            string
+		primaryMissed     bool
+		secondaryMissed   bool
+		omitSecondary     bool
+		withAdjudicator   bool
+		adjudicatorMissed bool
+		wantMisses        int
+		wantAdjudication  bool
+	}{
+		{
+			name: "agreed miss with findings", caseID: "case-01",
+			primaryMissed: true, secondaryMissed: true, wantMisses: 1,
+		},
+		{
+			name: "agreed miss without findings", caseID: "case-11",
+			primaryMissed: true, secondaryMissed: true, wantMisses: 1,
+		},
+		{
+			name: "split reviews without findings", caseID: "case-11",
+			secondaryMissed: true, wantAdjudication: true,
+		},
+		{
+			name: "lone miss without findings", caseID: "case-11",
+			primaryMissed: true, omitSecondary: true, wantAdjudication: true,
+		},
+		{
+			name: "adjudicator clears agreed miss with findings", caseID: "case-01",
+			primaryMissed: true, secondaryMissed: true, withAdjudicator: true,
+		},
+		{
+			name: "adjudicator clears agreed miss without findings", caseID: "case-11",
+			primaryMissed: true, secondaryMissed: true, withAdjudicator: true,
+		},
+		{
+			name: "adjudicator confirms split reviews without findings", caseID: "case-11",
+			primaryMissed: true, withAdjudicator: true, adjudicatorMissed: true, wantMisses: 1,
+		},
+		{
+			name: "adjudicator alone marks sampled case without findings", caseID: "case-20",
+			withAdjudicator: true, adjudicatorMissed: true, wantMisses: 1,
+		},
 	}
 
-	report, err := review.Score(corpus, results, assessments)
-	if err != nil {
-		t.Fatalf("Score() error = %v", err)
-	}
-	if report.MissedChanges != 1 || report.Passed ||
-		!containsReason(report.BlockingReasons, "one or more adjudicated meaningful changes were missed") {
-		t.Fatalf("Score() report = %#v, want one blocking missed change", report)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			corpus, results, assessments := exactGateFixture()
+			primary, secondary := assessments[0], assessments[1]
+			primary.CaseID, secondary.CaseID = test.caseID, test.caseID
+			primary.MissedChange, secondary.MissedChange = test.primaryMissed, test.secondaryMissed
+			if test.caseID != "case-01" {
+				primary.FindingReviews, secondary.FindingReviews = nil, nil
+			}
+			assessments = slices.DeleteFunc(assessments, func(assessment review.Assessment) bool {
+				return assessment.CaseID == test.caseID
+			})
+			if test.caseID != "case-20" {
+				assessments = append(assessments, primary)
+				if !test.omitSecondary {
+					assessments = append(assessments, secondary)
+				}
+			}
+			if test.withAdjudicator {
+				adjudicator := primary
+				adjudicator.Role, adjudicator.Reviewer = review.RoleAdjudicator, "owner"
+				adjudicator.MissedChange = test.adjudicatorMissed
+				assessments = append(assessments, adjudicator)
+			}
+
+			report, err := review.Score(corpus, results, assessments)
+			if test.wantAdjudication {
+				if err == nil || !strings.Contains(err.Error(), test.caseID+" requires adjudication") {
+					t.Fatalf("Score() error = %v, want adjudication requirement", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Score() error = %v", err)
+			}
+			if report.MissedChanges != test.wantMisses || report.Passed != (test.wantMisses == 0) ||
+				containsReason(report.BlockingReasons, "meaningful changes were missed") != (test.wantMisses > 0) {
+				t.Fatalf("Score() report = %#v, want %d blocking missed changes", report, test.wantMisses)
+			}
+		})
 	}
 }
 
