@@ -119,6 +119,8 @@ Each meaningful report receives two independent assessments:
 
 The role names are generic so other projects can use different reviewers. Reviewers grade factual correctness, severity, usefulness beyond the raw diff, missed changes, unsupported claims, and every emitted finding. Primary and secondary assessments use different reviewer identities and cannot read each other's work before submission.
 
+A missed change reported by only one independent reviewer requires adjudication, including on cases without findings. The adjudicator's judgment is final when supplied.
+
 Place one assessment JSON object per file in a review directory, then run:
 
 ```sh
@@ -139,6 +141,6 @@ Percentages are compared as exact integer ratios, without floating-point roundin
 - At least 95 percent warning precision.
 - At least 80 percent of meaningful reports rated useful by both independent reviewers.
 - Zero known false CI failures.
-- Zero missed meaningful changes confirmed by the adjudicator.
+- Zero missed meaningful changes confirmed by the adjudicator or agreed on by both independent reviewers when no adjudicator assessment is available.
 
 Mutation recall is reported but does not block until the first mutation suite establishes a defensible target. Engine and rule-pack versions are mandatory in every analyzer result. The scorer does not compare them, so do not mix results from different versions.
