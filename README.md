@@ -13,7 +13,6 @@ ExposureMap is designed to answer:
 It models observed bindings as:
 
 - `host-exposed`: published on a host interface.
-- `proxy-routed`: reachable through a recognized proxy route.
 - `internal`: reachable only through observed container networks.
 - `unknown`: static configuration is insufficient for a verdict.
 

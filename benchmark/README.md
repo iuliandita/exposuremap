@@ -130,7 +130,7 @@ go run ./cmd/exposuremap benchmark score \
 
 ## Analyzer-readiness gate
 
-Percentages are compared as exact integer ratios, without floating-point rounding.
+Percentages are compared as exact integer ratios, without floating-point rounding. `benchmark score` does not check the two corpus size minimums; check those by hand.
 
 - At least 100 real public-repository transitions.
 - At least 100 controlled mutations.
@@ -139,5 +139,6 @@ Percentages are compared as exact integer ratios, without floating-point roundin
 - At least 95 percent warning precision.
 - At least 80 percent of meaningful reports rated useful by both independent reviewers.
 - Zero known false CI failures.
+- Zero missed meaningful changes.
 
 Mutation recall is reported but does not block until the first mutation suite establishes a defensible target. Engine and rule-pack versions are mandatory in every analyzer result so incompatible runs cannot be mixed silently.
