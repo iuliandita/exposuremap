@@ -19,7 +19,7 @@ type declaredRoute struct {
 
 // compareProxyRoutes lists changes to the routes that proxy labels declare.
 func compareProxyRoutes(base, head graph.Revision) []report.Change {
-	const absent = "route not declared"
+	const absent = "no enabled route"
 	baseRoutes := proxyRouteIndex(base, pureServiceRenames(base, head))
 	headRoutes := proxyRouteIndex(head, nil)
 	changes := make([]report.Change, 0)

@@ -22,9 +22,9 @@ func TestCompareReportsProxyRouteChanges(t *testing.T) {
 		"unchanged": {web("web", guarded), web("web", guarded), []report.Change{}},
 		"renamed":   {web("old", guarded), web("web", guarded), []report.Change{}},
 		"added": {web("web"), web("web", open), []report.Change{
-			{Kind: report.ChangeProxyRouteAdded, Source: "web", Base: "route not declared", Head: openLabel}}},
+			{Kind: report.ChangeProxyRouteAdded, Source: "web", Base: "no enabled route", Head: openLabel}}},
 		"removed": {web("web", open), web("web"), []report.Change{
-			{Kind: report.ChangeProxyRouteRemoved, Source: "web", Base: openLabel, Head: "route not declared"}}},
+			{Kind: report.ChangeProxyRouteRemoved, Source: "web", Base: openLabel, Head: "no enabled route"}}},
 		"lost its middleware": {web("web", guarded), web("web", open), []report.Change{
 			{Kind: report.ChangeProxyRouteChanged, Source: "web", Base: guardedLabel, Head: openLabel}}},
 	}
