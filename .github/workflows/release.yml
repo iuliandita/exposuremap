@@ -1,0 +1,62 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Check that the tag matches the version
+        shell: bash
+        run: '[[ "$(go run ./cmd/exposuremap version)" == "exposuremap $GITHUB_REF_NAME" ]]'
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -race ./...
+
+      - name: Build archives
+        shell: bash
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          mkdir dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            name="exposuremap-${target/\//-}"
+            mkdir -p "build/$name"
+            GOOS="${target%/*}" GOARCH="${target#*/}" \
+              go build -trimpath -ldflags='-s -w' -o "build/$name/exposuremap" ./cmd/exposuremap
+            cp LICENSE README.md "build/$name/"
+            tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
+              -C build -cf - "$name" | gzip -n >"dist/$name.tar.gz"
+          done
+          (cd dist && sha256sum -- *.tar.gz >SHA256SUMS)
+
+      - name: Publish the prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          [[ "$GITHUB_REF_NAME" == v0.* ]]
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
+            --title "$GITHUB_REF_NAME" --generate-notes dist/*

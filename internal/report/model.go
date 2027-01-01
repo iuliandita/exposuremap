@@ -10,7 +10,8 @@ const (
 	// SchemaVersion is the public report schema emitted by this prototype.
 	SchemaVersion = 3
 	// AnalyzerVersion remains explicit so benchmark runs cannot mix engines silently.
-	AnalyzerVersion = "dev"
+	// A release tag must match it.
+	AnalyzerVersion = "v0.1.0"
 )
 
 // Status is deliberately warning-only until the benchmark gate passes.

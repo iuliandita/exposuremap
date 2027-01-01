@@ -402,3 +402,10 @@ func composeWithPeer(includeDashboard bool) string {
 	}
 	return contents + "networks:\n  inbound: {}\n"
 }
+
+func TestRunPrintsVersion(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := cli.Run([]string{"version"}, &stdout, &stderr); code != 0 || stdout.String() != "exposuremap "+report.AnalyzerVersion+"\n" {
+		t.Fatalf("Run() = %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+	}
+}
