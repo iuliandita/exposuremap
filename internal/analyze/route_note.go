@@ -15,7 +15,7 @@ var unresolvedVariable = regexp.MustCompile(`\$\{?[A-Za-z_]`)
 func addedRouteNote(head graph.Revision, service string, route graph.Route) string {
 	notes := []string{"If a Traefik proxy picks up this router, matching requests can reach `" + service + "` even without a host port."}
 	if len(route.Middlewares) > 0 {
-		notes = append(notes, "They pass the middlewares "+codeList(route.Middlewares)+".")
+		notes = append(notes, "The router names the middlewares "+codeList(route.Middlewares)+".")
 	} else {
 		notes = append(notes, noMiddlewareNote(route)...)
 	}
@@ -37,16 +37,16 @@ func changedRouteNote(head graph.Revision, service string, before, after graph.R
 		notes = append(notes, "The router now listens on different proxy entrypoints.")
 	}
 	if lost := missingFrom(before.Middlewares, after.Middlewares); len(lost) > 0 {
-		notes = append(notes, "Requests no longer pass the middlewares "+codeList(lost)+".")
+		notes = append(notes, "The router no longer names the middlewares "+codeList(lost)+".")
 		if len(after.Middlewares) == 0 {
 			notes = append(notes, noMiddlewareNote(after)...)
 		}
 	}
 	if gained := missingFrom(after.Middlewares, before.Middlewares); len(gained) > 0 {
-		notes = append(notes, "Requests now pass the middlewares "+codeList(gained)+".")
+		notes = append(notes, "The router now names the middlewares "+codeList(gained)+".")
 	}
 	if before.Router == after.Router && len(notes) == 0 {
-		notes = append(notes, "The router now applies its middlewares in a different order.")
+		notes = append(notes, "The router now names its middlewares in a different order.")
 	}
 	return joinNotes(notes, unresolvedRuleNote(after), routedPeerNote(head, service))
 }
@@ -54,7 +54,7 @@ func changedRouteNote(head graph.Revision, service string, before, after graph.R
 // noMiddlewareNote is silent for version 1 labels and UDP, which have no middlewares.
 func noMiddlewareNote(route graph.Route) []string {
 	if strings.HasPrefix(route.Router, "http/") || strings.HasPrefix(route.Router, "tcp/") {
-		return []string{"The router names no middleware."}
+		return []string{"It names no middleware."}
 	}
 	return nil
 }
