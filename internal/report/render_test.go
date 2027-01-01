@@ -138,7 +138,7 @@ func TestCompleteReportWithNoFindingsRemainsWarningOnly(t *testing.T) {
 
 	for _, want := range []string{
 		"Status: `warn`",
-		"No observed host-port or peer-path changes.",
+		"No observed host-port, proxy-route, or peer-path changes.",
 		"No warning-level boundary widening was detected within observed inputs.",
 	} {
 		if !strings.Contains(output, want) {

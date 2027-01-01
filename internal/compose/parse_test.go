@@ -111,6 +111,30 @@ func TestParseFileKeepsOnlyPortsDockerPublishes(t *testing.T) {
 	}
 }
 
+func TestParseFileReadsTraefikRoutes(t *testing.T) {
+	tests := map[string]struct{ contents, rule string }{
+		"list":           {"    labels:\n      - traefik.http.routers.web.rule=Host(`a.example`)\n", "Host(`a.example`)"},
+		"map":            {"    labels:\n      traefik.http.routers.web.rule: Host(`a.example`)\n      traefik.enable: true\n", "Host(`a.example`)"},
+		"deploy":         {"    deploy:\n      labels: [\"traefik.http.routers.web.rule=Host(`a.example`)\"]\n", "Host(`a.example`)"},
+		"default value":  {"    labels: [\"traefik.http.routers.web.rule=Host(`${DOMAIN:-a.example}`)\"]\n", "Host(`a.example`)"},
+		"unresolved":     {"    labels: [\"traefik.http.routers.web.rule=Host(`${DOMAIN}`)\"]\n", "Host(`${DOMAIN}`)"},
+		"escaped dollar": {"    labels: [\"traefik.http.routers.web.rule=HostRegexp(`a$$`)\"]\n", "HostRegexp(`a$`)"},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			path := writeCompose(t, t.TempDir(), "compose.yaml", "services:\n  web:\n    image: nginx\n"+test.contents)
+			revision, err := composeparser.ParseFile(context.Background(), path)
+			if err != nil {
+				t.Fatalf("ParseFile() error = %v", err)
+			}
+			routes := revision.Services[0].Routes
+			if len(routes) != 1 || routes[0].Router != "http/web" || routes[0].Rule != test.rule {
+				t.Fatalf("routes = %#v, want http/web with rule %q", routes, test.rule)
+			}
+		})
+	}
+}
+
 func TestParseFileRejectsContainersOutsideServices(t *testing.T) {
 	tests := map[string]struct {
 		contents string

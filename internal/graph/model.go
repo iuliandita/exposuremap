@@ -33,6 +33,7 @@ type Service struct {
 	Mounts       []Mount      `json:"mounts,omitempty"`
 	Privileged   bool         `json:"privileged,omitempty"`
 	HostNetwork  bool         `json:"host_network,omitempty"`
+	Routes       []Route      `json:"routes,omitempty"`
 	Reachability Reachability `json:"reachability"`
 }
 
@@ -42,6 +43,15 @@ type Binding struct {
 	Published string `json:"published"`
 	Target    uint32 `json:"target"`
 	Protocol  string `json:"protocol"`
+}
+
+// Route is one proxy route that the service declares for itself. It does not
+// establish that a proxy serves it.
+type Route struct {
+	Router      string   `json:"router"`
+	Rule        string   `json:"rule"`
+	EntryPoints []string `json:"entry_points,omitempty"`
+	Middlewares []string `json:"middlewares,omitempty"`
 }
 
 // Mount is one service mount. Sensitive is derived for bind mounts.
@@ -69,6 +79,7 @@ func Normalize(revision Revision) Revision {
 			Mounts:      slices.Clone(service.Mounts),
 			Privileged:  service.Privileged,
 			HostNetwork: service.HostNetwork,
+			Routes:      slices.Clone(service.Routes),
 		}
 		for index := range normalized.Bindings {
 			normalized.Bindings[index].Protocol = strings.ToLower(normalized.Bindings[index].Protocol)

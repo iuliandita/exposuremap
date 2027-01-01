@@ -1,0 +1,98 @@
+package analyze
+
+import (
+	"strings"
+
+	"github.com/iuliandita/exposuremap/internal/graph"
+	"github.com/iuliandita/exposuremap/internal/report"
+)
+
+type routeKey struct {
+	service string
+	router  string
+}
+
+type declaredRoute struct {
+	source string
+	label  string
+	route  graph.Route
+}
+
+// compareProxyRoutes lists changes to the routes that proxy labels declare. A
+// service that swaps one router for another gives one change, because that is
+// what a renamed router or a move to newer label syntax looks like.
+func compareProxyRoutes(base, head graph.Revision) []report.Change {
+	baseRoutes := proxyRouteIndex(base, pureServiceRenames(base, head))
+	headRoutes := proxyRouteIndex(head, nil)
+	added := unmatchedRouters(headRoutes, baseRoutes)
+	removed := unmatchedRouters(baseRoutes, headRoutes)
+	changes := make([]report.Change, 0)
+	changed := func(before, after declaredRoute) {
+		changes = append(changes, report.Change{
+			Kind: report.ChangeProxyRouteChanged, Source: after.source, Base: before.label, Head: after.label,
+			Note: changedRouteNote(head, after.source, before.route, after.route),
+		})
+	}
+	for key, route := range headRoutes {
+		if before, exists := baseRoutes[key]; exists && before.label != route.label {
+			changed(before, route)
+		}
+	}
+	for service, keys := range added {
+		if len(keys) == 1 && len(removed[service]) == 1 {
+			changed(baseRoutes[removed[service][0]], headRoutes[keys[0]])
+			delete(removed, service)
+			continue
+		}
+		for _, key := range keys {
+			changes = append(changes, report.Change{
+				Kind: report.ChangeProxyRouteAdded, Source: headRoutes[key].source,
+				Base: "no enabled router " + key.router, Head: headRoutes[key].label,
+				Note: addedRouteNote(head, headRoutes[key].source, headRoutes[key].route),
+			})
+		}
+	}
+	for _, keys := range removed {
+		for _, key := range keys {
+			changes = append(changes, report.Change{
+				Kind: report.ChangeProxyRouteRemoved, Source: baseRoutes[key].source,
+				Base: baseRoutes[key].label, Head: "no enabled router " + key.router,
+				Note: removedRouteNote(baseRoutes[key].source),
+			})
+		}
+	}
+	return changes
+}
+
+// unmatchedRouters groups the routers that exist only in routes by service.
+func unmatchedRouters(routes, others map[routeKey]declaredRoute) map[string][]routeKey {
+	result := make(map[string][]routeKey)
+	for key := range routes {
+		if _, exists := others[key]; !exists {
+			result[key.service] = append(result[key.service], key)
+		}
+	}
+	return result
+}
+
+func proxyRouteIndex(revision graph.Revision, renamed map[string]string) map[routeKey]declaredRoute {
+	result := make(map[routeKey]declaredRoute)
+	for _, service := range revision.Services {
+		for _, route := range service.Routes {
+			key := routeKey{service: canonicalServiceName(service.Name, renamed), router: route.Router}
+			result[key] = declaredRoute{source: service.Name, label: routeLabel(route), route: route}
+		}
+	}
+	return result
+}
+
+func routeLabel(route graph.Route) string {
+	label := route.Router + ": " + route.Rule
+	if len(route.EntryPoints) > 0 {
+		label += "; entrypoints " + strings.Join(route.EntryPoints, ", ")
+	}
+	if len(route.Middlewares) > 0 {
+		label += "; middlewares " + strings.Join(route.Middlewares, ", ")
+	}
+	return label
+}

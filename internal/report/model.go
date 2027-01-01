@@ -54,6 +54,10 @@ const (
 	ChangeHostPortRemoved    ChangeKind = "host-port-removed"
 	ChangeHostNetworkAdded   ChangeKind = "host-network-added"
 	ChangeHostNetworkRemoved ChangeKind = "host-network-removed"
+
+	ChangeProxyRouteAdded   ChangeKind = "proxy-route-added"
+	ChangeProxyRouteChanged ChangeKind = "proxy-route-changed"
+	ChangeProxyRouteRemoved ChangeKind = "proxy-route-removed"
 )
 
 // Change describes one informational difference between revisions. Network and
@@ -65,6 +69,8 @@ type Change struct {
 	Target  string     `json:"target,omitempty"`
 	Base    string     `json:"base"`
 	Head    string     `json:"head"`
+	// Note explains a change whose values do not show what it means.
+	Note string `json:"note,omitempty"`
 }
 
 // Finding describes one observed boundary change.

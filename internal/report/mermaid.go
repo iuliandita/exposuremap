@@ -17,7 +17,7 @@ func RenderMermaid(writer io.Writer, value Report) error {
 	case !value.Complete:
 		fmt.Fprintln(&output, `  note["Analysis is incomplete. No changes were evaluated."]`)
 	case len(value.Changes) == 0:
-		fmt.Fprintln(&output, `  note["No observed host-port or peer-path changes."]`)
+		fmt.Fprintln(&output, `  note["No observed host-port, proxy-route, or peer-path changes."]`)
 	default:
 		renderMermaidChanges(&output, value)
 	}
@@ -36,8 +36,12 @@ func renderMermaidChanges(output *strings.Builder, value Report) {
 		}
 		return id
 	}
-	if slices.ContainsFunc(value.Changes, func(change Change) bool { return change.Target == "" }) {
+	proxyRoute := func(change Change) bool { return strings.HasPrefix(string(change.Kind), "proxy-route-") }
+	if slices.ContainsFunc(value.Changes, func(change Change) bool { return change.Target == "" && !proxyRoute(change) }) {
 		fmt.Fprintln(output, `  host(("host"))`)
+	}
+	if slices.ContainsFunc(value.Changes, proxyRoute) {
+		fmt.Fprintln(output, `  proxy(("proxy"))`)
 	}
 	for _, change := range value.Changes {
 		from, to, label := "host", "", ""
@@ -51,6 +55,12 @@ func renderMermaidChanges(output *strings.Builder, value Report) {
 			to, label = node(change.Source), "+ host network"
 		case ChangeHostNetworkRemoved:
 			to, label, arrow = node(change.Source), "- host network", "-.->"
+		case ChangeProxyRouteAdded:
+			from, to, label = "proxy", node(change.Source), "+ "+change.Head
+		case ChangeProxyRouteChanged:
+			from, to, label = "proxy", node(change.Source), "now "+change.Head
+		case ChangeProxyRouteRemoved:
+			from, to, label, arrow = "proxy", node(change.Source), "- "+change.Base, "-.->"
 		case ChangePeerPathAdded:
 			from, to, label = node(change.Source), node(change.Target), "+ "+change.Network
 		case ChangePeerPathRemoved:

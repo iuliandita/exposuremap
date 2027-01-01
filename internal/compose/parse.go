@@ -13,6 +13,7 @@ import (
 	"github.com/compose-spec/compose-go/v2/template"
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/iuliandita/exposuremap/internal/graph"
+	"github.com/iuliandita/exposuremap/internal/traefik"
 )
 
 var boundaryFields = []string{"image", "ports", "networks", "volumes", "privileged", "network_mode"}
@@ -104,6 +105,7 @@ func parseProjectDetails(
 			Image:       service.Image,
 			Privileged:  service.Privileged,
 			HostNetwork: service.NetworkMode == "host",
+			Routes:      traefik.Routes(serviceLabels(model, serviceName, lookup)),
 		}
 		if !supportedNetworkMode(service.NetworkMode) {
 			return graph.Revision{}, nil, nil, incomplete(
