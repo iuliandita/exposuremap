@@ -82,6 +82,37 @@ func TestParseFileRejectsNonRegularAndOversizedInputs(t *testing.T) {
 	assertIncomplete(t, err)
 }
 
+func TestParseFileRejectsContainersOutsideServices(t *testing.T) {
+	tests := map[string]struct {
+		contents string
+		reason   string
+	}{
+		"job": {
+			contents: "services:\n  web:\n    image: nginx\njobs:\n  task:\n    image: alpine\n    privileged: true\n    triggers:\n      manual: true\n",
+			reason:   "jobs",
+		},
+		"pre-start hook": {
+			contents: "services:\n  web:\n    image: nginx\n    pre_start:\n      - image: alpine\n        command: [\"true\"]\n        privileged: true\n",
+			reason:   "services.web.pre_start",
+		},
+		"inherited pre-start hook": {
+			contents: "services:\n  app:\n    extends: web\n  web:\n    image: nginx\n    pre_start:\n      - image: alpine\n        command: [\"true\"]\n",
+			reason:   "services.app.pre_start",
+		},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			path := writeCompose(t, t.TempDir(), "compose.yaml", test.contents)
+			_, err := composeparser.ParseFile(context.Background(), path)
+			assertIncomplete(t, err)
+			if want := "unsupported Compose construct: " + test.reason; err.Error() != want {
+				t.Fatalf("ParseFile() error = %q, want %q", err, want)
+			}
+		})
+	}
+}
+
 func TestParseFileRejectsUnsupportedExternalInputs(t *testing.T) {
 	tests := map[string]string{
 		"label file": "services:\n  web:\n    image: nginx\n    label_file: labels.env\n",

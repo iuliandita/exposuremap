@@ -135,6 +135,10 @@ func parseProjectDetails(
 }
 
 func unsupportedConstruct(model map[string]any) string {
+	// Jobs and pre_start hooks run their own containers, which the graph does not model.
+	if _, exists := model["jobs"]; exists {
+		return "jobs"
+	}
 	services, _ := model["services"].(map[string]any)
 	serviceNames := make([]string, 0, len(services))
 	for serviceName := range services {
@@ -143,7 +147,7 @@ func unsupportedConstruct(model map[string]any) string {
 	slices.Sort(serviceNames)
 	for _, serviceName := range serviceNames {
 		service, _ := services[serviceName].(map[string]any)
-		for _, field := range []string{"label_file"} {
+		for _, field := range []string{"label_file", "pre_start"} {
 			if _, exists := service[field]; exists {
 				return fmt.Sprintf("services.%s.%s", serviceName, field)
 			}
