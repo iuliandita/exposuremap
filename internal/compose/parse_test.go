@@ -82,16 +82,32 @@ func TestParseFileRejectsNonRegularAndOversizedInputs(t *testing.T) {
 	assertIncomplete(t, err)
 }
 
-func TestParseFileIgnoresPortsWithoutANetwork(t *testing.T) {
-	path := writeCompose(t, t.TempDir(), "compose.yaml",
-		"services:\n  web:\n    image: nginx\n    network_mode: none\n    ports: [\"8080:80\"]\n")
-	revision, err := composeparser.ParseFile(context.Background(), path)
-	if err != nil {
-		t.Fatalf("ParseFile() error = %v", err)
+func TestParseFileKeepsOnlyPortsDockerPublishes(t *testing.T) {
+	const networks = "networks:\n  front: {}\n  back:\n    internal: true\n"
+	tests := map[string]struct {
+		contents  string
+		published bool
+	}{
+		"no network":                 {"    network_mode: none\n", false},
+		"host network":               {"    network_mode: host\n", false},
+		"bridge":                     {"    network_mode: bridge\n", true},
+		"default network":            {"", true},
+		"internal network only":      {"    networks: [back]\n" + networks, false},
+		"internal and other network": {"    networks: [back, front]\n" + networks, true},
+		"internal default network":   {"networks:\n  default:\n    internal: true\n", false},
 	}
-	service := revision.Services[0]
-	if len(service.Bindings) != 0 || service.Reachability == graph.ReachabilityHostExposed {
-		t.Fatalf("service = %#v, want no published ports", service)
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			path := writeCompose(t, t.TempDir(), "compose.yaml",
+				"services:\n  web:\n    image: nginx\n    ports: [\"8080:80\"]\n"+test.contents)
+			revision, err := composeparser.ParseFile(context.Background(), path)
+			if err != nil {
+				t.Fatalf("ParseFile() error = %v", err)
+			}
+			if got := len(revision.Services[0].Bindings) == 1; got != test.published {
+				t.Fatalf("bindings = %#v, want published %t", revision.Services[0].Bindings, test.published)
+			}
+		})
 	}
 }
 
@@ -111,6 +127,14 @@ func TestParseFileRejectsContainersOutsideServices(t *testing.T) {
 		"inherited pre-start hook": {
 			contents: "services:\n  app:\n    extends: web\n  web:\n    image: nginx\n    pre_start:\n      - image: alpine\n        command: [\"true\"]\n",
 			reason:   "services.app.pre_start",
+		},
+		"network of another service": {
+			contents: "services:\n  app:\n    image: nginx\n    network_mode: service:vpn\n  vpn:\n    image: alpine\n    ports: [\"8080:80\"]\n",
+			reason:   "services.app.network_mode",
+		},
+		"network of another container": {
+			contents: "services:\n  app:\n    image: nginx\n    network_mode: container:vpn\n",
+			reason:   "services.app.network_mode",
 		},
 	}
 
