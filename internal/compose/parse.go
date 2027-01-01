@@ -107,6 +107,9 @@ func parseProjectDetails(
 			HostNetwork: service.NetworkMode == "host",
 			Routes:      traefik.Routes(serviceLabels(model, serviceName, lookup)),
 		}
+		if traefik.IsProxyImage(service.Image) {
+			normalized.EntryPoints = traefik.EntryPoints(serviceCommand(model, serviceName, service.Command, lookup))
+		}
 		if !supportedNetworkMode(service.NetworkMode) {
 			return graph.Revision{}, nil, nil, incomplete(
 				"unsupported Compose construct: services.%s.network_mode", serviceName)

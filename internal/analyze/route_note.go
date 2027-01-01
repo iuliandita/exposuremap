@@ -19,7 +19,7 @@ func addedRouteNote(head graph.Revision, service string, route graph.Route) stri
 	} else {
 		notes = append(notes, noMiddlewareNote(route)...)
 	}
-	return joinNotes(notes, unresolvedRuleNote(route), routedPeerNote(head, service))
+	return joinNotes(notes, unresolvedRuleNote(route), routeEntryPointNotes(head, service, route), routedPeerNote(head, service))
 }
 
 func removedRouteNote(service string) string {
@@ -48,7 +48,7 @@ func changedRouteNote(head graph.Revision, service string, before, after graph.R
 	if before.Router == after.Router && len(notes) == 0 {
 		notes = append(notes, "The router now names its middlewares in a different order.")
 	}
-	return joinNotes(notes, unresolvedRuleNote(after), routedPeerNote(head, service))
+	return joinNotes(notes, unresolvedRuleNote(after), routeEntryPointNotes(head, service, after), routedPeerNote(head, service))
 }
 
 // noMiddlewareNote is silent for version 1 labels and UDP, which have no middlewares.
@@ -74,9 +74,13 @@ func routedPeerNote(head graph.Revision, service string) []string {
 func codeList(names []string) string {
 	quoted := make([]string, 0, len(names))
 	for _, name := range names {
-		quoted = append(quoted, "`"+strings.ReplaceAll(name, "`", "'")+"`")
+		quoted = append(quoted, "`"+plainCode(name)+"`")
 	}
 	return strings.Join(quoted, ", ")
+}
+
+func plainCode(text string) string {
+	return strings.ReplaceAll(text, "`", "'")
 }
 
 func missingFrom(items, others []string) []string {
