@@ -72,6 +72,10 @@ func renderMermaidChanges(output *strings.Builder, value Report) {
 			from, to, label = node(change.Source), node(change.Target), "+ "+change.Network
 		case ChangePeerPathRemoved:
 			from, to, label, arrow = node(change.Source), node(change.Target), "- "+change.Network, "-.->"
+		case ChangeInternalPathAdded:
+			from, to, label, arrow = node(change.Source), node(change.Target), "+ "+change.Network, "<-->"
+		case ChangeInternalPathRemoved:
+			from, to, label, arrow = node(change.Source), node(change.Target), "- "+change.Network, "<-.->"
 		case ChangePeerPathExposed:
 			from, to, label = node(change.Source), node(change.Target), "now exposed: "+change.Network
 		case ChangePeerPathUnexposed:

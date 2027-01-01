@@ -50,6 +50,11 @@ const (
 	ChangePeerPathExposed   ChangeKind = "peer-path-exposed"
 	ChangePeerPathUnexposed ChangeKind = "peer-path-unexposed"
 
+	// Path changes between two services that are both not host-exposed. They
+	// hold in both directions, so each pair is listed once.
+	ChangeInternalPathAdded   ChangeKind = "internal-path-added"
+	ChangeInternalPathRemoved ChangeKind = "internal-path-removed"
+
 	ChangeHostPortAdded      ChangeKind = "host-port-added"
 	ChangeHostPortChanged    ChangeKind = "host-port-changed"
 	ChangeHostPortRemoved    ChangeKind = "host-port-removed"

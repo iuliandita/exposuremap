@@ -62,9 +62,13 @@ func RenderMarkdown(writer io.Writer, value Report) error {
 				}
 				continue
 			}
+			format := "- `%s`: `%s -> %s -> %s`\n"
+			if change.Kind == ChangeInternalPathAdded || change.Kind == ChangeInternalPathRemoved {
+				format = "- `%s`: `%s <-> %s <-> %s`\n"
+			}
 			fmt.Fprintf(
 				&output,
-				"- `%s`: `%s -> %s -> %s`\n",
+				format,
 				inlineCode(string(change.Kind)),
 				inlineCode(change.Source),
 				inlineCode(change.Network),

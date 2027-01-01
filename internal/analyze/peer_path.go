@@ -62,7 +62,34 @@ func comparePeerPaths(base, head graph.Revision) []report.Change {
 		}
 		changes = append(changes, change)
 	}
+	changes = append(changes, internalPaths(headShared, baseShared, headPaths, report.ChangeInternalPathAdded)...)
+	changes = append(changes, internalPaths(baseShared, headShared, basePaths, report.ChangeInternalPathRemoved)...)
 	return report.SortChanges(changes)
+}
+
+// internalPaths lists the pairs that share a network in only one revision when
+// neither service is host-exposed there. Exposed pairs have their own changes.
+func internalPaths(shared, others, exposed map[peerPair]peerPath, kind report.ChangeKind) []report.Change {
+	var changes []report.Change
+	for pair, path := range shared {
+		reverse := peerPair{source: pair.target, target: pair.source}
+		_, kept := others[pair]
+		_, sourceExposed := exposed[pair]
+		_, targetExposed := exposed[reverse]
+		if path.source > path.target || kept || sourceExposed || targetExposed {
+			continue
+		}
+		present := path.source + " <-> " + path.network + " <-> " + path.target
+		change := report.Change{
+			Kind: kind, Source: path.source, Network: path.network, Target: path.target,
+			Base: "no shared network", Head: present,
+		}
+		if kind == report.ChangeInternalPathRemoved {
+			change.Base, change.Head = change.Head, change.Base
+		}
+		changes = append(changes, change)
+	}
+	return changes
 }
 
 // peerPathIndex returns every ordered pair of services on a shared network, or
