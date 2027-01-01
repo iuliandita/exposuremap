@@ -119,15 +119,17 @@ func Score(corpus benchmark.Corpus, results []Result, assessments []Assessment) 
 			errorsFound = append(errorsFound, fmt.Sprintf("case %s requires primary and secondary assessments", item.ID))
 			continue
 		}
-		if primaryExists && secondaryExists && primary.Reviewer == secondary.Reviewer {
+		if (primaryExists && secondaryExists && primary.Reviewer == secondary.Reviewer) ||
+			(hasAdjudicator && primaryExists && adjudicator.Reviewer == primary.Reviewer) ||
+			(hasAdjudicator && secondaryExists && adjudicator.Reviewer == secondary.Reviewer) {
 			errorsFound = append(errorsFound, fmt.Sprintf("case %s requires independent reviewers", item.ID))
 			continue
 		}
 
-		requiresAdjudication := primary.MissedChange != secondary.MissedChange
-		if hasFindings {
-			requiresAdjudication = result.ProposedFailure || hasFailure(result.Findings) || disagree(primary, secondary)
-		}
+		// A lone review cannot disagree, but its reported miss still needs a second opinion.
+		requiresAdjudication := result.ProposedFailure || hasFailure(result.Findings) ||
+			primary.MissedChange != secondary.MissedChange ||
+			(primaryExists && secondaryExists && disagree(primary, secondary))
 		if requiresAdjudication && !hasAdjudicator {
 			errorsFound = append(errorsFound, fmt.Sprintf("case %s requires adjudication", item.ID))
 			continue
