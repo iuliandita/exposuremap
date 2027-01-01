@@ -95,6 +95,42 @@ func TestArgDefaultResolvesFrom(t *testing.T) {
 	requireImage(t, content, "", nil, "postgres:16")
 }
 
+func TestArgLineWithSeveralDeclarations(t *testing.T) {
+	content := "ARG BASE=alpine:3.20 TAG=3.20 FEATURE\nFROM ${BASE:-postgres:16}\n"
+	requireImage(t, content, "", nil, "alpine:3.20")
+	requireImage(t, content, "", map[string]string{"BASE": "redis:7"}, "redis:7")
+
+	content = "ARG IMAGE=alpine TAG=3.20\nFROM ${IMAGE}:${TAG}\n"
+	requireImage(t, content, "", nil, "alpine:3.20")
+}
+
+func TestUnrecognizedArgLineHasNoImage(t *testing.T) {
+	requireNoImage(t, "ARG BASE=alpine:3.20 OTHER='two words'\nFROM ${BASE:-postgres:16}\n", "", nil)
+}
+
+func TestUnsupportedArgOnlyAffectsStagesThatUseIt(t *testing.T) {
+	for _, line := range []string{`ARG DESC="hello world"`, "ARG A=1 B=$A"} {
+		requireImage(t, line+"\nFROM postgres:16\n", "", nil, "postgres:16")
+	}
+	content := "ARG BASE=redis:7\nARG DESC=\"hello BASE=bad world\"\nFROM $BASE\n"
+	requireImage(t, content, "", nil, "redis:7")
+	requireImage(t, "ARG BASE=redis:7\nARG DESC=hello\\ BASE=test\nFROM $BASE\n", "", nil, "redis:7")
+	requireNoImage(t, "ARG DESC=\"hello world\"\nFROM ${DESC:-alpine}\n", "", nil)
+
+	content = "ARG A=1 B=$A\nFROM ${B:-postgres:16} AS build\nFROM alpine:3.20\n"
+	requireNoImage(t, content, "build", nil)
+	requireImage(t, content, "", nil, "alpine:3.20")
+	requireImage(t, content, "build", map[string]string{"B": "busybox"}, "busybox")
+}
+
+func TestUnsupportedArgIsNotAnUnsetVariable(t *testing.T) {
+	line := "ARG BASE=redis:7\nARG DESC=\"hello world\" BASE=$DESC\n"
+	for _, expression := range []string{"$BASE", "${BASE}", "${BASE:-alpine}", "${BASE-alpine}", "${BASE:+alpine}", "${BASE+alpine}"} {
+		requireNoImage(t, line+"FROM "+expression+"\n", "", nil)
+	}
+	requireImage(t, line+"ARG BASE=debian\nFROM $BASE\n", "", nil, "debian")
+}
+
 func TestExplicitArgOverridesDefault(t *testing.T) {
 	content := "ARG BASE=postgres:16\nFROM ${BASE}\n"
 	requireImage(t, content, "", map[string]string{"BASE": "mysql:8"}, "mysql:8")
