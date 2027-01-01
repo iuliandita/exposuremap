@@ -13,6 +13,9 @@ var unresolvedVariable = regexp.MustCompile(`\$\{?[A-Za-z_]`)
 
 // addedRouteNote says what a new router means for the service behind it.
 func addedRouteNote(head graph.Revision, service string, route graph.Route) string {
+	if route.Proxy != "" {
+		return addedCaddyRouteNote(head, service, route)
+	}
 	notes := []string{"If a Traefik proxy picks up this router, matching requests can reach `" + service + "` even without a host port."}
 	if len(route.Middlewares) > 0 {
 		notes = append(notes, "The router names the middlewares "+codeList(route.Middlewares)+".")
@@ -27,6 +30,9 @@ func removedRouteNote(service string) string {
 }
 
 func changedRouteNote(head graph.Revision, service string, before, after graph.Route) string {
+	if after.Proxy != "" {
+		return changedCaddyRouteNote(head, service, before, after)
+	}
 	var notes []string
 	if before.Router != after.Router {
 		notes = append(notes, "One router replaces another, for example by a rename or a move to newer label syntax. Compare the rules to see whether they match the same requests.")

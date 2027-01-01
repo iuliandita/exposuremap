@@ -98,6 +98,7 @@ func runDiff(args []string, stdout, stderr io.Writer) int {
 	} else {
 		analysis := analyze.Compare(base, head)
 		result = report.Complete(analysis.Changes, analysis.Findings)
+		result.Diagnostics = analysis.Diagnostics
 	}
 
 	var err error

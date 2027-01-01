@@ -13,7 +13,7 @@ import (
 
 const (
 	// RulePackVersion identifies the deterministic Compose boundary rules.
-	RulePackVersion = "compose-v8"
+	RulePackVersion = "compose-v9"
 
 	ruleNewHostPort   = "EM-COMPOSE-001"
 	ruleBindWidened   = "EM-COMPOSE-002"
@@ -26,6 +26,8 @@ const (
 type Analysis struct {
 	Changes  []report.Change
 	Findings []report.Finding
+	// Diagnostics name the inputs that a complete analysis still could not use.
+	Diagnostics []string
 }
 
 // Compare returns informational changes and warning findings from base to head.
@@ -73,7 +75,8 @@ func Compare(base, head graph.Revision) Analysis {
 			compareEntryPoints(base, head), comparePeerPaths(base, head),
 			compareSharedNetworks(base, head),
 		)),
-		Findings: report.SortFindings(findings),
+		Findings:    report.SortFindings(findings),
+		Diagnostics: unreadProxyDiagnostics(base, head),
 	}
 }
 

@@ -121,13 +121,13 @@ func RenderSARIF(writer io.Writer, value Report, locations Locations) error {
 		InformationURI: "https://github.com/iuliandita/exposuremap",
 		Rules:          []sarifRule{},
 	}
+	for _, diagnostic := range value.Diagnostics {
+		run.Invocations[0].ToolExecutionNotifications = append(
+			run.Invocations[0].ToolExecutionNotifications,
+			sarifNotification{Level: "warning", Message: sarifText{singleLine(diagnostic)}},
+		)
+	}
 	if !value.Complete {
-		for _, diagnostic := range value.Diagnostics {
-			run.Invocations[0].ToolExecutionNotifications = append(
-				run.Invocations[0].ToolExecutionNotifications,
-				sarifNotification{Level: "warning", Message: sarifText{singleLine(diagnostic)}},
-			)
-		}
 		run.addResult(
 			ruleIncomplete,
 			incompleteHeadline+", so exposure changes may be missing from this report. "+singleLine(strings.Join(value.Diagnostics, "; ")),

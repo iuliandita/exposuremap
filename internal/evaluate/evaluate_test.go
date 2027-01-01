@@ -67,7 +67,7 @@ func TestRunCasePreservesPeerChangesWithoutScorerFinding(t *testing.T) {
 	if len(outcome.Result.Findings) != 0 || outcome.Result.DetectedBoundary || outcome.Result.ProposedFailure {
 		t.Fatalf("scorer result absorbed informational changes: %#v", outcome.Result)
 	}
-	if outcome.Result.RulePackVersion != "compose-v8" || outcome.Report.Analyzer.SchemaVersion != 3 {
+	if outcome.Result.RulePackVersion != "compose-v9" || outcome.Report.Analyzer.SchemaVersion != 3 {
 		t.Fatalf("version contract = %#v", outcome)
 	}
 }

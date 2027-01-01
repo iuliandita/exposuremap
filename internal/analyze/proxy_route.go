@@ -18,12 +18,13 @@ type declaredRoute struct {
 	route  graph.Route
 }
 
-// compareProxyRoutes lists changes to the routes that proxy labels declare. A
+// compareProxyRoutes lists changes to the routes that proxy labels and Caddyfiles declare. A
 // service that swaps one router for another gives one change, because that is
 // what a renamed router or a move to newer label syntax looks like.
 func compareProxyRoutes(base, head graph.Revision) []report.Change {
-	baseRoutes := proxyRouteIndex(base, pureServiceRenames(base, head))
-	headRoutes := proxyRouteIndex(head, nil)
+	unread := unreadProxies(base, head)
+	baseRoutes := proxyRouteIndex(base, pureServiceRenames(base, head), unread)
+	headRoutes := proxyRouteIndex(head, nil, unread)
 	added := unmatchedRouters(headRoutes, baseRoutes)
 	removed := unmatchedRouters(baseRoutes, headRoutes)
 	changes := make([]report.Change, 0)
@@ -75,10 +76,13 @@ func unmatchedRouters(routes, others map[routeKey]declaredRoute) map[string][]ro
 	return result
 }
 
-func proxyRouteIndex(revision graph.Revision, renamed map[string]string) map[routeKey]declaredRoute {
+func proxyRouteIndex(revision graph.Revision, renamed map[string]string, unread map[string]bool) map[routeKey]declaredRoute {
 	result := make(map[routeKey]declaredRoute)
 	for _, service := range revision.Services {
 		for _, route := range service.Routes {
+			if unread[canonicalServiceName(route.Proxy, renamed)] {
+				continue
+			}
 			key := routeKey{service: canonicalServiceName(service.Name, renamed), router: route.Router}
 			result[key] = declaredRoute{source: service.Name, label: routeLabel(route), route: route}
 		}
@@ -87,6 +91,9 @@ func proxyRouteIndex(revision graph.Revision, renamed map[string]string) map[rou
 }
 
 func routeLabel(route graph.Route) string {
+	if route.Proxy != "" {
+		return caddyRouteLabel(route)
+	}
 	label := route.Router + ": " + route.Rule
 	if len(route.EntryPoints) > 0 {
 		label += "; entrypoints " + strings.Join(route.EntryPoints, ", ")
