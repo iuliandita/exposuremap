@@ -105,9 +105,12 @@ func parseProjectDetails(
 			Privileged:  service.Privileged,
 			HostNetwork: service.NetworkMode == "host",
 		}
+		if !supportedNetworkMode(service.NetworkMode) {
+			return graph.Revision{}, nil, nil, incomplete(
+				"unsupported Compose construct: services.%s.network_mode", serviceName)
+		}
 		ports := service.Ports
-		if service.NetworkMode == "none" {
-			// Docker publishes nothing for a container without a network.
+		if !publishesPorts(project, service) {
 			ports = nil
 		}
 		for _, port := range ports {
@@ -139,6 +142,31 @@ func parseProjectDetails(
 		revision.Services = append(revision.Services, normalized)
 	}
 	return revision, project, skippedBuilds, nil
+}
+
+// supportedNetworkMode rejects modes that join a network namespace the graph
+// does not model, such as the one of another service or container.
+func supportedNetworkMode(mode string) bool {
+	switch mode {
+	case "", "default", "bridge", "host", "none":
+		return true
+	default:
+		return false
+	}
+}
+
+// publishesPorts reports whether Docker acts on the declared ports. It ignores
+// them on the host network, without a network, and when every network is internal.
+func publishesPorts(project *types.Project, service types.ServiceConfig) bool {
+	if service.NetworkMode == "host" || service.NetworkMode == "none" {
+		return false
+	}
+	for network := range service.Networks {
+		if !project.Networks[network].Internal {
+			return true
+		}
+	}
+	return len(service.Networks) == 0
 }
 
 func unsupportedConstruct(model map[string]any) string {

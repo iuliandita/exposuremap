@@ -29,7 +29,7 @@ It lists these informational changes:
 - `peer-path-added` and `peer-path-removed`: a host-exposed service gained or lost a shared network with a distinct peer.
 - `peer-path-exposed` and `peer-path-unexposed`: the shared network stayed, but the source became host-exposed or stopped being host-exposed.
 
-Changes have no severity, confidence, or remediation. They never affect the exit code or warning scorer. Ports declared on a service with `network_mode: none` are ignored, because Docker does not publish them.
+Changes have no severity, confidence, or remediation. They never affect the exit code or warning scorer. Ports that Docker does not publish are ignored: those of a service with `network_mode: none` or `host`, or with only `internal: true` networks.
 
 The five deterministic warning rules are:
 
@@ -93,7 +93,7 @@ Use `--format markdown` for a review-oriented report. Complete analyses are deli
 
 Each revision may read at most 64 Compose files, 1 MiB per file, 8 MiB total, and 16 recursive import edges. Imports must be static relative regular files beneath the selected root. Absolute paths, remote references, root escapes, interpolated import paths, symlinks, non-regular files, and include `env_file` are incomplete. The isolated import view does not expose ambient `.env` files.
 
-For services with a local build, the adapter reads the referenced Dockerfile only to resolve, on a best-effort basis, the base image of the stage named by `build.target`, or of the last stage when no target is set. Any other Dockerfile analysis, label files, proxy configuration, policy, nginx, Kubernetes, Terraform, live Docker state, firewalls, DNS, Nginx Proxy Manager, and Apache remain outside the current analyzer slice. The adapter analyzes the default Compose projection with no profiles enabled, so profile-gated services are excluded. Compose files with top-level `jobs` or service `pre_start` hooks are reported as incomplete, because those containers are not modeled. Files with more than one YAML document are also incomplete. It does not infer profile settings or read process variables; interpolation uses only inline defaults and values from an explicitly selected context file. Service-level `env_file` declarations are accepted as container-environment metadata, but the referenced files are never read and their values do not affect the graph.
+For services with a local build, the adapter reads the referenced Dockerfile only to resolve, on a best-effort basis, the base image of the stage named by `build.target`, or of the last stage when no target is set. Any other Dockerfile analysis, label files, proxy configuration, policy, nginx, Kubernetes, Terraform, live Docker state, firewalls, DNS, Nginx Proxy Manager, and Apache remain outside the current analyzer slice. The adapter analyzes the default Compose projection with no profiles enabled, so profile-gated services are excluded. Compose files with top-level `jobs` or service `pre_start` hooks are reported as incomplete, because those containers are not modeled. The same applies to a service that joins another network namespace, such as `network_mode: service:vpn`. Files with more than one YAML document are also incomplete. It does not infer profile settings or read process variables; interpolation uses only inline defaults and values from an explicitly selected context file. Service-level `env_file` declarations are accepted as container-environment metadata, but the referenced files are never read and their values do not affect the graph.
 
 ## What exists now
 
