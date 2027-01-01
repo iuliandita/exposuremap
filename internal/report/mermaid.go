@@ -49,6 +49,8 @@ func renderMermaidChanges(output *strings.Builder, value Report) {
 		switch change.Kind {
 		case ChangeHostPortAdded:
 			to, label = node(change.Source), "+ "+change.Head
+		case ChangeHostPortChanged:
+			to, label = node(change.Source), "now "+change.Head
 		case ChangeHostPortRemoved:
 			to, label, arrow = node(change.Source), "- "+change.Base, "-.->"
 		case ChangeHostNetworkAdded:
