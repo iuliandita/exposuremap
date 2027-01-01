@@ -31,6 +31,7 @@ It lists these informational changes:
 - `proxy-entrypoint-added`, `proxy-entrypoint-changed`, and `proxy-entrypoint-removed`: a listener that a Traefik service configures with command flags, with its port, TLS, and redirect.
 - `peer-path-added` and `peer-path-removed`: a host-exposed service gained or lost a shared network with a distinct peer.
 - `peer-path-exposed` and `peer-path-unexposed`: the shared network stayed, but the source became host-exposed or stopped being host-exposed.
+- `internal-path-added` and `internal-path-removed`: two services that are both not host-exposed gained or lost a shared network. Each pair is listed once.
 
 Traefik routes come only from container and `deploy` labels, and entrypoints only from the command of a service that uses the `traefik` image, for Traefik version 1 to 3. A listed route does not mean that a proxy serves it. Each route change has a `note` that says what it means for the service and which peers the service can reach. Routes from Traefik configuration files, containers exposed without labels, middleware definitions, and version 1 authentication labels are not read. Variables without a value stay as written.
 

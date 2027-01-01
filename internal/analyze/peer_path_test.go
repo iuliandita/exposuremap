@@ -2,6 +2,7 @@ package analyze
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/iuliandita/exposuremap/internal/graph"
@@ -272,6 +273,10 @@ func TestBlindMissPeerPaths(t *testing.T) {
 		graph.Service{Name: "prometheus", Image: "prom/prometheus", Networks: []string{"inbound"}},
 	)
 	want := []report.Change{
+		{
+			Kind: report.ChangeInternalPathAdded, Source: "grafana", Network: "inbound", Target: "prometheus",
+			Base: "no shared network", Head: "grafana <-> inbound <-> prometheus",
+		},
 		addedPeerPath("traefik", "inbound", "grafana"),
 		addedPeerPath("traefik", "inbound", "prometheus"),
 	}
@@ -321,8 +326,66 @@ func unexposedPeerPath(source, network, target string) report.Change {
 	return change
 }
 
+// pathChanges keeps the changes whose source is host-exposed.
 func pathChanges(changes []report.Change) []report.Change {
 	return slices.DeleteFunc(changes, func(change report.Change) bool {
-		return change.Target == ""
+		return !strings.HasPrefix(string(change.Kind), "peer-path-")
 	})
+}
+
+func TestCompareReportsInternalPaths(t *testing.T) {
+	service := func(name string, networks ...string) graph.Service {
+		return graph.Service{Name: name, Image: "example/" + name, Networks: networks}
+	}
+	added := report.Change{
+		Kind: report.ChangeInternalPathAdded, Source: "api", Network: "shared", Target: "worker",
+		Base: "no shared network", Head: "api <-> shared <-> worker",
+	}
+	removed := added
+	removed.Kind, removed.Base, removed.Head = report.ChangeInternalPathRemoved, added.Head, added.Base
+
+	tests := map[string]struct {
+		base, head graph.Revision
+		want       []report.Change
+	}{
+		"network joined": {
+			base: normalizedRevision(service("api", "a"), service("worker", "shared")),
+			head: normalizedRevision(service("api", "a", "shared"), service("worker", "shared")),
+			want: []report.Change{added},
+		},
+		"network left": {
+			base: normalizedRevision(service("api", "shared"), service("worker", "shared")),
+			head: normalizedRevision(service("api", "a"), service("worker", "shared")),
+			want: []report.Change{removed},
+		},
+		"service added": {
+			base: normalizedRevision(service("api", "shared")),
+			head: normalizedRevision(service("api", "shared"), service("worker", "shared")),
+			want: []report.Change{added},
+		},
+		"shared network replaced": {
+			base: normalizedRevision(service("api", "old"), service("worker", "old")),
+			head: normalizedRevision(service("api", "shared"), service("worker", "shared")),
+		},
+		"renamed": {
+			base: normalizedRevision(service("api", "shared"), graph.Service{Name: "jobs", Image: "example/worker", Networks: []string{"shared"}}),
+			head: normalizedRevision(service("api", "shared"), service("worker", "shared")),
+		},
+		"exposed pair keeps its own change": {
+			base: normalizedRevision(service("api", "a"), exposedService("worker", "shared")),
+			head: normalizedRevision(service("api", "shared"), exposedService("worker", "shared")),
+			want: []report.Change{addedPeerPath("worker", "shared", "api")},
+		},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			analysis := Compare(test.base, test.head)
+			if !slices.Equal(analysis.Changes, test.want) {
+				t.Fatalf("changes = %#v, want %#v", analysis.Changes, test.want)
+			}
+			if len(analysis.Findings) != 0 {
+				t.Fatalf("findings = %#v, want none", analysis.Findings)
+			}
+		})
+	}
 }

@@ -31,6 +31,13 @@ func TestRenderMermaid(t *testing.T) {
 			value: report.Complete([]report.Change{{Kind: report.ChangePeerPathAdded, Source: "web", Network: "app", Target: "db"}}, nil),
 			want:  "flowchart LR\n  s1[\"web\"]\n  s2[\"db\"]\n  s1 -->|\"+ app\"| s2\n",
 		},
+		"internal paths": {
+			value: report.Complete([]report.Change{
+				{Kind: report.ChangeInternalPathAdded, Source: "api", Network: "app", Target: "db"},
+				{Kind: report.ChangeInternalPathRemoved, Source: "api", Network: "old", Target: "db"},
+			}, nil),
+			want: "flowchart LR\n  s1[\"api\"]\n  s2[\"db\"]\n  s1 <-->|\"+ app\"| s2\n  s1 <-.->|\"- old\"| s2\n",
+		},
 		"host port changed": {
 			value: report.Complete([]report.Change{{Kind: report.ChangeHostPortChanged, Source: "web", Base: "*:80->80/tcp", Head: "*:81->80/tcp"}}, nil),
 			want:  "flowchart LR\n  host((\"host\"))\n  s1[\"web\"]\n  host -->|\"now *:81-#62;80/tcp\"| s1\n",
