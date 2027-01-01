@@ -112,6 +112,16 @@ Each revision may read at most 64 Compose files, 1 MiB per file, 8 MiB total, an
 
 For services with a local build, the adapter reads the referenced Dockerfile only to resolve, on a best-effort basis, the base image of the stage named by `build.target`, or of the last stage when no target is set. Any other Dockerfile analysis, label files, other proxy configuration files, policy, nginx, Kubernetes, Terraform, live Docker state, firewalls, DNS, Nginx Proxy Manager, and Apache remain outside the current analyzer slice. The adapter analyzes the default Compose projection with no profiles enabled, so profile-gated services are excluded. Compose files with top-level `jobs` or service `pre_start` hooks are reported as incomplete, because those containers are not modeled. The same applies to a service that joins the network of a container outside the project, such as `network_mode: container:vpn`. Files with more than one YAML document are also incomplete. It does not infer profile settings or read process variables; interpolation uses only inline defaults and values from an explicitly selected context file. Service-level `env_file` declarations are accepted as container-environment metadata, but the referenced files are never read and their values do not affect the graph.
 
+## Install
+
+Download an archive for Linux or macOS from the [releases](https://github.com/iuliandita/exposuremap/releases) and check it against `SHA256SUMS`, or build from source:
+
+```sh
+go install github.com/iuliandita/exposuremap/cmd/exposuremap@v0.1.0
+```
+
+`v0.x` versions are prereleases. Rules, change kinds, and the report schema can still change between them.
+
 ## GitHub Action
 
 The action compares the Compose project in a pull request with its base and writes the report to the step summary. Findings never fail the job. It builds the analyzer from source and does not run Docker or anything else from your repository.
@@ -130,12 +140,12 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - uses: iuliandita/exposuremap@<commit-sha>
+      - uses: iuliandita/exposuremap@v0.1.0
         with:
           compose-file: compose.yaml
 ```
 
-There is no release yet, so pin a full commit SHA. `fetch-depth: 2` gives the action the base revision. On a pull request the default `base-ref`, `HEAD^1`, is the base branch. On a push it covers only the last commit. The other inputs are `override-files`, one path per line, and `context-file`. The context file is read from the pull request itself.
+Pin the full commit SHA of a release if a moved tag is a concern for you. `fetch-depth: 2` gives the action the base revision. On a pull request the default `base-ref`, `HEAD^1`, is the base branch. On a push it covers only the last commit. The other inputs are `override-files`, one path per line, and `context-file`. The context file is read from the pull request itself.
 
 The outputs are `complete`, `markdown-file`, and `sarif-file`. `complete` is `false` when a revision could not be fully analyzed, so do not treat an empty report as safe without checking it. To upload `sarif-file` to code scanning, add `security-events: write` and the `github/codeql-action/upload-sarif` action, with the condition `steps.<id>.outputs.sarif-file != ''`. There is no SARIF file when the Compose file was removed.
 

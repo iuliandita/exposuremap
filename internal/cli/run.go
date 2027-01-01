@@ -3,13 +3,16 @@ package cli
 import (
 	"fmt"
 	"io"
+
+	"github.com/iuliandita/exposuremap/internal/report"
 )
 
 const usage = `usage:
   exposuremap diff --base PATH --head PATH [--base-root PATH] [--head-root PATH]
     [--base-override PATH ...] [--head-override PATH ...]
-    [--context PATH] [--format json|markdown]
+    [--context PATH] [--format json|markdown|sarif|mermaid]
   exposuremap benchmark <validate|mine|materialize|mutate|run|score>
+  exposuremap version
 `
 
 // Run executes the command and returns its process exit code.
@@ -21,6 +24,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 func RunWithDependencies(args []string, stdout, stderr io.Writer, dependencies Dependencies) int {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
 		fmt.Fprint(stdout, usage)
+		return 0
+	}
+	if args[0] == "version" || args[0] == "--version" {
+		fmt.Fprintln(stdout, "exposuremap "+report.AnalyzerVersion)
 		return 0
 	}
 	if args[0] == "benchmark" {
