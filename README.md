@@ -24,7 +24,7 @@ The current CLI accepts one primary Compose file plus explicit ordered overrides
 
 It lists these informational changes:
 
-- `host-port-added` and `host-port-removed`: a service started or stopped publishing an exact host binding. A narrowed or renumbered port is one of each.
+- `host-port-added`, `host-port-changed`, and `host-port-removed`: a service started or stopped publishing an exact host binding, or moved it to another host address, host port, or container port. When more than one old and new binding could belong together, they are listed as added and removed.
 - `host-network-added` and `host-network-removed`: a service joined or left the host network.
 - `proxy-route-added`, `proxy-route-changed`, and `proxy-route-removed`: a route that a service declares in its Traefik labels, with its rule, entrypoints, and middlewares. A route that loses a middleware is a change, and so is one router replaced by another on the same service.
 - `proxy-entrypoint-added`, `proxy-entrypoint-changed`, and `proxy-entrypoint-removed`: a listener that a Traefik service configures with command flags, with its port, TLS, and redirect.

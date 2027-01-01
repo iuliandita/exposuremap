@@ -21,8 +21,21 @@ func TestCompareReportsHostPortChanges(t *testing.T) {
 	removed := func(name, label string) report.Change {
 		return report.Change{Kind: report.ChangeHostPortRemoved, Source: name, Base: label, Head: "not published"}
 	}
+	changed := func(name, before, after, note string) report.Change {
+		return report.Change{Kind: report.ChangeHostPortChanged, Source: name, Base: before, Head: after, Note: note}
+	}
+	const (
+		everywhere = "The port is bound on all host interfaces. Other machines may be able to connect, depending on routing and firewalls that this file does not show."
+		hostOnly   = "Only processes on the host and containers on the host network can connect to its published port."
+		renumbered = "The host port changed and the host address did not."
+	)
 	host := service("db")
 	host.HostNetwork = true
+
+	web := service("web")
+	web.Networks = []string{"front"}
+	publicWeb := service("web", wildcard)
+	publicWeb.Networks = web.Networks
 
 	tests := map[string]struct {
 		base graph.Revision
@@ -48,7 +61,65 @@ func TestCompareReportsHostPortChanges(t *testing.T) {
 			base: normalizedRevision(service("db", wildcard)),
 			head: normalizedRevision(service("db", loopback)),
 			want: []report.Change{
+				changed("db", "*:3306->3306/tcp", "127.0.0.1:3306->3306/tcp",
+					"The host address changed. Other machines can no longer connect at the old address. "+hostOnly),
+			},
+		},
+		"widened": {
+			base: normalizedRevision(service("db", loopback)),
+			head: normalizedRevision(service("db", wildcard)),
+			want: []report.Change{
+				changed("db", "127.0.0.1:3306->3306/tcp", "*:3306->3306/tcp",
+					"The host address changed. The old address accepted connections only from the host. "+everywhere),
+			},
+		},
+		"address and port changed": {
+			base: normalizedRevision(service("db", wildcard)),
+			head: normalizedRevision(service("db", moved)),
+			want: []report.Change{
+				changed("db", "*:3306->3306/tcp", "127.0.0.1:3307->3306/tcp",
+					"The host address and the host port changed. Other machines can no longer connect at the old address. "+hostOnly),
+			},
+		},
+		"container port changed": {
+			base: normalizedRevision(service("db", wildcard)),
+			head: normalizedRevision(service("db", graph.Binding{Published: "3306", Target: 5432})),
+			want: []report.Change{
+				changed("db", "*:3306->3306/tcp", "*:3306->5432/tcp",
+					"The same host port now leads to container port 5432 instead of 3306. "+everywhere),
+			},
+		},
+		"closest pair first": {
+			base: normalizedRevision(service("db", wildcard, moved)),
+			head: normalizedRevision(service("db", loopback, graph.Binding{HostIP: "127.0.0.1", Published: "3308", Target: 3306})),
+			want: []report.Change{
+				changed("db", "*:3306->3306/tcp", "127.0.0.1:3306->3306/tcp",
+					"The host address changed. Other machines can no longer connect at the old address. "+hostOnly),
+				changed("db", "127.0.0.1:3307->3306/tcp", "127.0.0.1:3308->3306/tcp", renumbered+" "+hostOnly),
+			},
+		},
+		"ambiguous split stays separate": {
+			base: normalizedRevision(service("db", wildcard)),
+			head: normalizedRevision(service("db", loopback, graph.Binding{HostIP: "192.0.2.1", Published: "3306", Target: 3306})),
+			want: []report.Change{
 				added("db", "127.0.0.1:3306->3306/tcp"),
+				added("db", "192.0.2.1:3306->3306/tcp"),
+				removed("db", "*:3306->3306/tcp"),
+			},
+		},
+		"another protocol stays separate": {
+			base: normalizedRevision(service("db", wildcard)),
+			head: normalizedRevision(service("db", graph.Binding{Published: "3306", Target: 3306, Protocol: "udp"})),
+			want: []report.Change{
+				added("db", "*:3306->3306/udp"),
+				removed("db", "*:3306->3306/tcp"),
+			},
+		},
+		"moved to another service": {
+			base: normalizedRevision(service("db", wildcard), web),
+			head: normalizedRevision(service("db"), publicWeb),
+			want: []report.Change{
+				added("web", "*:3306->3306/tcp"),
 				removed("db", "*:3306->3306/tcp"),
 			},
 		},
@@ -56,8 +127,7 @@ func TestCompareReportsHostPortChanges(t *testing.T) {
 			base: normalizedRevision(service("db", loopback)),
 			head: normalizedRevision(service("db", moved)),
 			want: []report.Change{
-				added("db", "127.0.0.1:3307->3306/tcp"),
-				removed("db", "127.0.0.1:3306->3306/tcp"),
+				changed("db", "127.0.0.1:3306->3306/tcp", "127.0.0.1:3307->3306/tcp", renumbered+" "+hostOnly),
 			},
 		},
 		"kept through a rename": {

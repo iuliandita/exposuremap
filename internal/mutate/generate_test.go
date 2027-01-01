@@ -116,7 +116,7 @@ func TestGenerateIsolatesBoundaryChanges(t *testing.T) {
 // expectedChangeKinds lists every graph change one mutation may cause.
 var expectedChangeKinds = map[string][]report.ChangeKind{
 	"EM-COMPOSE-001": {report.ChangeHostPortAdded, report.ChangePeerPathExposed},
-	"EM-COMPOSE-002": {report.ChangeHostPortAdded, report.ChangeHostPortRemoved},
+	"EM-COMPOSE-002": {report.ChangeHostPortChanged},
 	"EM-COMPOSE-003": {report.ChangeHostNetworkAdded},
 	"EM-COMPOSE-004": {},
 	"EM-COMPOSE-005": {report.ChangePeerPathAdded},
@@ -162,11 +162,11 @@ func TestGenerateCreatesTwentyValidCasesPerRule(t *testing.T) {
 		t.Fatalf("evaluate.Build() error = %v", err)
 	}
 	if evaluation.Summary.Complete != 100 || evaluation.Summary.Incomplete != 0 ||
-		evaluation.Summary.Findings != 100 || evaluation.Summary.Changes != 120 {
+		evaluation.Summary.Findings != 100 || evaluation.Summary.Changes != 100 {
 		t.Fatalf("evaluation summary = %#v", evaluation.Summary)
 	}
 	for kind, want := range map[string]int{
-		"host-port-added": 40, "host-port-removed": 20, "host-network-added": 20,
+		"host-port-added": 20, "host-port-changed": 20, "host-network-added": 20,
 		"peer-path-added": 20, "peer-path-exposed": 20,
 	} {
 		if got := evaluation.Summary.ChangeKinds[kind]; got != want {

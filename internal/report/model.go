@@ -51,6 +51,7 @@ const (
 	ChangePeerPathUnexposed ChangeKind = "peer-path-unexposed"
 
 	ChangeHostPortAdded      ChangeKind = "host-port-added"
+	ChangeHostPortChanged    ChangeKind = "host-port-changed"
 	ChangeHostPortRemoved    ChangeKind = "host-port-removed"
 	ChangeHostNetworkAdded   ChangeKind = "host-network-added"
 	ChangeHostNetworkRemoved ChangeKind = "host-network-removed"
