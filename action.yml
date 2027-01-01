@@ -1,0 +1,43 @@
+name: ExposureMap
+description: Report how a change to a Docker Compose file alters reachability and compromise blast radius.
+inputs:
+  compose-file:
+    description: Primary Compose file, relative to the repository root.
+    default: compose.yaml
+  override-files:
+    description: Compose override files in merge order, one per line.
+    default: ""
+  context-file:
+    description: Optional .exposuremap.yml context file.
+    default: ""
+  base-ref:
+    description: Git revision to compare with. The default is the first parent, which is the base branch on a pull request merge commit.
+    default: HEAD^1
+outputs:
+  complete:
+    description: "true when both revisions were fully analyzed, otherwise false."
+    value: ${{ steps.compare.outputs.complete }}
+  markdown-file:
+    description: Path of the Markdown report.
+    value: ${{ steps.compare.outputs.markdown-file }}
+  sarif-file:
+    description: Path of the SARIF report.
+    value: ${{ steps.compare.outputs.sarif-file }}
+runs:
+  using: composite
+  steps:
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: ${{ github.action_path }}/go.mod
+        cache: false
+
+    - name: Compare revisions
+      id: compare
+      shell: bash
+      env:
+        COMPOSE_FILE_INPUT: ${{ inputs.compose-file }}
+        OVERRIDE_FILES_INPUT: ${{ inputs.override-files }}
+        CONTEXT_FILE_INPUT: ${{ inputs.context-file }}
+        BASE_REF_INPUT: ${{ inputs.base-ref }}
+      run: '"$GITHUB_ACTION_PATH/action/run.sh"'

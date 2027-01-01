@@ -106,6 +106,33 @@ Each revision may read at most 64 Compose files, 1 MiB per file, 8 MiB total, an
 
 For services with a local build, the adapter reads the referenced Dockerfile only to resolve, on a best-effort basis, the base image of the stage named by `build.target`, or of the last stage when no target is set. Any other Dockerfile analysis, label files, proxy configuration files, policy, nginx, Kubernetes, Terraform, live Docker state, firewalls, DNS, Nginx Proxy Manager, and Apache remain outside the current analyzer slice. The adapter analyzes the default Compose projection with no profiles enabled, so profile-gated services are excluded. Compose files with top-level `jobs` or service `pre_start` hooks are reported as incomplete, because those containers are not modeled. The same applies to a service that joins another network namespace, such as `network_mode: service:vpn`. Files with more than one YAML document are also incomplete. It does not infer profile settings or read process variables; interpolation uses only inline defaults and values from an explicitly selected context file. Service-level `env_file` declarations are accepted as container-environment metadata, but the referenced files are never read and their values do not affect the graph.
 
+## GitHub Action
+
+The action compares the Compose project in a pull request with its base and writes the report to the step summary. Findings never fail the job. It builds the analyzer from source and does not run Docker or anything else from your repository.
+
+```yaml
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  exposure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: iuliandita/exposuremap@<commit-sha>
+        with:
+          compose-file: compose.yaml
+```
+
+There is no release yet, so pin a full commit SHA. `fetch-depth: 2` gives the action the base revision. On a pull request the default `base-ref`, `HEAD^1`, is the base branch. On a push it covers only the last commit. The other inputs are `override-files`, one path per line, and `context-file`. The context file is read from the pull request itself.
+
+The outputs are `complete`, `markdown-file`, and `sarif-file`. `complete` is `false` when a revision could not be fully analyzed, so do not treat an empty report as safe without checking it. To upload `sarif-file` to code scanning, add `security-events: write` and the `github/codeql-action/upload-sarif` action, with the condition `steps.<id>.outputs.sarif-file != ''`. There is no SARIF file when the Compose file was removed.
+
 ## What exists now
 
 - A versioned, metadata-only benchmark corpus format.
@@ -115,7 +142,8 @@ For services with a local build, the adapter reads the referenced Dockerfile onl
 - Independent primary/secondary review with required human adjudication.
 - Exact technical gates for completeness, resolution, precision, usefulness, and false CI failures.
 - Immutable case materialization with upstream blob SHAs, local SHA-256 checksums, and bounded private cache files.
-- A deterministic graph, informational host-port and peer-path changes, five Compose warning rules, and stable JSON/Markdown reports.
+- A deterministic graph, informational host-port, proxy-route, and peer-path changes, five Compose warning rules, and stable JSON, Markdown, SARIF, and Mermaid reports.
+- A warning-only GitHub Action.
 - Atomic benchmark run bundles with scorer-compatible results and per-case review reports.
 - Deterministic training-derived mutations for each implemented rule.
 

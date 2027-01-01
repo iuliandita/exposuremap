@@ -39,3 +39,27 @@ jobs:
 
       - name: Test
         run: go test -race ./...
+
+  action:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Run the action
+        id: exposuremap
+        uses: ./
+        with:
+          compose-file: testdata/action/compose.yaml
+
+      - name: Check the outputs
+        shell: bash
+        env:
+          COMPLETE: ${{ steps.exposuremap.outputs.complete }}
+          SARIF_FILE: ${{ steps.exposuremap.outputs.sarif-file }}
+        run: |
+          [[ "$COMPLETE" == true ]]
+          grep -q '"version": "2.1.0"' "$SARIF_FILE"
