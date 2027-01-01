@@ -117,9 +117,9 @@ Each meaningful report receives two independent assessments:
 - `secondary`: the second independent assessment.
 - `adjudicator`: the human owner, required for disagreements, proposed CI failures, and sampled cases.
 
-The role names are generic so other projects can use different reviewers. Reviewers grade factual correctness, severity, usefulness beyond the raw diff, missed changes, unsupported claims, and every emitted finding. Primary and secondary assessments use different reviewer identities and cannot read each other's work before submission.
+The role names are generic so other projects can use different reviewers. Reviewers grade factual correctness, severity, usefulness beyond the raw diff, missed changes, unsupported claims, and every emitted finding. All assessments of a case use different reviewer identities. Primary and secondary reviewers cannot read each other's work before submission.
 
-A missed change reported by only one independent reviewer requires adjudication, including on cases without findings. The adjudicator's judgment is final when supplied.
+Disagreements and proposed CI failures require adjudication on every case, including cases without findings. So does a missed change reported by only one independent reviewer. The adjudicator's judgment is final when supplied.
 
 Place one assessment JSON object per file in a review directory, then run:
 
