@@ -38,7 +38,11 @@ func TestCompareReportsProxyRouteChanges(t *testing.T) {
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			if got := Compare(test.base, test.head); !slices.Equal(got.Changes, test.want) || len(got.Findings) != 0 {
+			got := Compare(test.base, test.head)
+			for index := range got.Changes {
+				got.Changes[index].Note = "" // covered by TestProxyRouteChangesExplainTheirMeaning
+			}
+			if !slices.Equal(got.Changes, test.want) || len(got.Findings) != 0 {
 				t.Fatalf("analysis = %#v, want changes %#v and no findings", got, test.want)
 			}
 		})

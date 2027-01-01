@@ -15,11 +15,12 @@ type routeKey struct {
 type declaredRoute struct {
 	source string
 	label  string
+	route  graph.Route
 }
 
 // compareProxyRoutes lists changes to the routes that proxy labels declare. A
-// service that swaps one router for another keeps being routed, so that is one
-// change: it is what a renamed router or a move to newer label syntax looks like.
+// service that swaps one router for another gives one change, because that is
+// what a renamed router or a move to newer label syntax looks like.
 func compareProxyRoutes(base, head graph.Revision) []report.Change {
 	baseRoutes := proxyRouteIndex(base, pureServiceRenames(base, head))
 	headRoutes := proxyRouteIndex(head, nil)
@@ -29,6 +30,7 @@ func compareProxyRoutes(base, head graph.Revision) []report.Change {
 	changed := func(before, after declaredRoute) {
 		changes = append(changes, report.Change{
 			Kind: report.ChangeProxyRouteChanged, Source: after.source, Base: before.label, Head: after.label,
+			Note: changedRouteNote(head, after.source, before.route, after.route),
 		})
 	}
 	for key, route := range headRoutes {
@@ -46,6 +48,7 @@ func compareProxyRoutes(base, head graph.Revision) []report.Change {
 			changes = append(changes, report.Change{
 				Kind: report.ChangeProxyRouteAdded, Source: headRoutes[key].source,
 				Base: "no enabled router " + key.router, Head: headRoutes[key].label,
+				Note: addedRouteNote(head, headRoutes[key].source, headRoutes[key].route),
 			})
 		}
 	}
@@ -54,6 +57,7 @@ func compareProxyRoutes(base, head graph.Revision) []report.Change {
 			changes = append(changes, report.Change{
 				Kind: report.ChangeProxyRouteRemoved, Source: baseRoutes[key].source,
 				Base: baseRoutes[key].label, Head: "no enabled router " + key.router,
+				Note: removedRouteNote(baseRoutes[key].source),
 			})
 		}
 	}
@@ -76,7 +80,7 @@ func proxyRouteIndex(revision graph.Revision, renamed map[string]string) map[rou
 	for _, service := range revision.Services {
 		for _, route := range service.Routes {
 			key := routeKey{service: canonicalServiceName(service.Name, renamed), router: route.Router}
-			result[key] = declaredRoute{source: service.Name, label: routeLabel(route)}
+			result[key] = declaredRoute{source: service.Name, label: routeLabel(route), route: route}
 		}
 	}
 	return result

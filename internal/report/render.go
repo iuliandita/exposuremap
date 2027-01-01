@@ -57,6 +57,9 @@ func RenderMarkdown(writer io.Writer, value Report) error {
 					inlineCode(change.Base),
 					inlineCode(change.Head),
 				)
+				if change.Note != "" {
+					fmt.Fprintf(&output, "  - %s\n", singleLine(change.Note))
+				}
 				continue
 			}
 			fmt.Fprintf(

@@ -69,6 +69,8 @@ type Change struct {
 	Target  string     `json:"target,omitempty"`
 	Base    string     `json:"base"`
 	Head    string     `json:"head"`
+	// Note explains a change whose values do not show what it means.
+	Note string `json:"note,omitempty"`
 }
 
 // Finding describes one observed boundary change.
