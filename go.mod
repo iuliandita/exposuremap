@@ -1,6 +1,6 @@
 module github.com/iuliandita/exposuremap
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/compose-spec/compose-go/v2 v2.18.0
