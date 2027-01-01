@@ -34,7 +34,7 @@ func TestActionScript(t *testing.T) {
 		},
 		"incomplete": {
 			base:    map[string]string{"compose.yaml": compose("127.0.0.1")},
-			head:    map[string]string{"compose.yaml": "services:\n  web:\n    image: app\n    network_mode: service:vpn\n  vpn:\n    image: vpn\n"},
+			head:    map[string]string{"compose.yaml": "services:\n  web:\n    image: app\n    network_mode: container:vpn\n  vpn:\n    image: vpn\n"},
 			summary: "Status: `incomplete`", output: "complete=false",
 		},
 		"override in a subdirectory": {

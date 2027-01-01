@@ -176,8 +176,12 @@ func TestParseFileRejectsContainersOutsideServices(t *testing.T) {
 			contents: "services:\n  app:\n    extends: web\n  web:\n    image: nginx\n    pre_start:\n      - image: alpine\n        command: [\"true\"]\n",
 			reason:   "services.app.pre_start",
 		},
-		"network of another service": {
-			contents: "services:\n  app:\n    image: nginx\n    network_mode: service:vpn\n  vpn:\n    image: alpine\n    ports: [\"8080:80\"]\n",
+		"ports on a joined network": {
+			contents: "services:\n  app:\n    image: nginx\n    network_mode: service:vpn\n    ports: [\"8080:80\"]\n  vpn:\n    image: alpine\n",
+			reason:   "services.app.ports",
+		},
+		"network of a service that joins a container": {
+			contents: "services:\n  app:\n    image: nginx\n    network_mode: service:vpn\n  vpn:\n    image: alpine\n    network_mode: container:other\n",
 			reason:   "services.app.network_mode",
 		},
 		"network of another container": {
@@ -874,4 +878,41 @@ func assertIncomplete(t *testing.T, err error) {
 	if incomplete.Error() == "" {
 		t.Fatal("incomplete error is empty")
 	}
+}
+
+func TestParseFileSharesTheNetworkOfAnotherService(t *testing.T) {
+	path := writeCompose(t, t.TempDir(), "compose.yaml", `services:
+  vpn:
+    image: example/vpn
+    ports: ["8080:80"]
+    networks: [tunnel]
+  app:
+    image: example/app
+    network_mode: service:vpn
+  chained:
+    image: example/app
+    network_mode: service:app
+networks:
+  tunnel: {}
+`)
+	revision, err := composeparser.ParseFile(context.Background(), path)
+	if err != nil {
+		t.Fatalf("ParseFile() error = %v", err)
+	}
+	for _, service := range revision.Services {
+		if service.Name == "vpn" {
+			continue
+		}
+		if service.NetworkOwner != "vpn" || len(service.Bindings) != 0 || len(service.SharedBindings) != 1 ||
+			!slices.Equal(service.Networks, []string{"tunnel"}) || service.Reachability != graph.ReachabilityHostExposed {
+			t.Errorf("%s = %#v, want the network of vpn", service.Name, service)
+		}
+	}
+}
+
+func TestParseFileRejectsNetworkLoop(t *testing.T) {
+	path := writeCompose(t, t.TempDir(), "compose.yaml",
+		"services:\n  a:\n    image: nginx\n    network_mode: service:b\n  b:\n    image: nginx\n    network_mode: service:a\n")
+	_, err := composeparser.ParseFile(context.Background(), path)
+	assertIncomplete(t, err)
 }

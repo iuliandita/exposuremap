@@ -37,7 +37,9 @@ func renderMermaidChanges(output *strings.Builder, value Report) {
 		return id
 	}
 	proxyRoute := func(change Change) bool { return strings.HasPrefix(string(change.Kind), "proxy-") }
-	if slices.ContainsFunc(value.Changes, func(change Change) bool { return change.Target == "" && !proxyRoute(change) }) {
+	if slices.ContainsFunc(value.Changes, func(change Change) bool {
+		return change.Target == "" && !proxyRoute(change) && change.Kind != ChangeSharedNetwork
+	}) {
 		fmt.Fprintln(output, `  host(("host"))`)
 	}
 	if slices.ContainsFunc(value.Changes, proxyRoute) {
@@ -57,6 +59,9 @@ func renderMermaidChanges(output *strings.Builder, value Report) {
 			to, label = node(change.Source), "+ host network"
 		case ChangeHostNetworkRemoved:
 			to, label, arrow = node(change.Source), "- host network", "-.->"
+		case ChangeSharedNetwork:
+			to = node(change.Source)
+			from, label = to, "now "+change.Head
 		case ChangeProxyRouteAdded, ChangeProxyEntryPointAdded:
 			from, to, label = "proxy", node(change.Source), "+ "+change.Head
 		case ChangeProxyRouteChanged, ChangeProxyEntryPointChanged:

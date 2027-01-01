@@ -60,6 +60,7 @@ func compareDataServicePaths(base, head graph.Revision) []report.Finding {
 	findings := make([]report.Finding, 0)
 	renamedServices := pureServiceRenames(base, head)
 	baseServices := serviceNames(base.Services)
+	headServices := serviceIndex(head)
 	for _, source := range head.Services {
 		if source.Reachability != graph.ReachabilityHostExposed {
 			continue
@@ -73,7 +74,8 @@ func compareDataServicePaths(base, head graph.Revision) []report.Finding {
 				continue
 			}
 			networks := sharedNetworks(source, target)
-			if len(networks) == 0 || equivalentBasePath(base, source, target, renamedServices) {
+			if len(networks) == 0 || equivalentBasePath(base, source, target, renamedServices) ||
+				ownerGainedPath(base, headServices, source, target, renamedServices) {
 				continue
 			}
 			evidence := source.Name + " -> " + networks[0] + " -> " + target.Name + " (" + image + ")"
@@ -92,7 +94,7 @@ func compareDataServicePaths(base, head graph.Revision) []report.Finding {
 				Head:       evidence,
 				Impact: slices.Concat(
 					[]string{"`" + target.Name + "` has no host port. If `" + source.Name + "` is compromised, it can now be used to reach it."},
-					entryImpact(source), peerImpact(head, source), hostControlImpact(source),
+					entryImpact(source), sharedNetworkImpact(head, source), peerImpact(head, source), hostControlImpact(source),
 				),
 				Remediation: "Isolate the data service on a network the exposed service does not join, or document why the path is required.",
 			})
@@ -113,6 +115,18 @@ func existedInBase(baseNames map[string]struct{}, service graph.Service, renamed
 		}
 	}
 	return false
+}
+
+// ownerGainedPath reports whether the owner of a shared network has the same
+// new path, so that one change does not repeat for every service on it.
+func ownerGainedPath(
+	base graph.Revision,
+	headServices map[string]graph.Service,
+	source, target graph.Service,
+	renamedServices map[string]string,
+) bool {
+	owner, joined := headServices[source.NetworkOwner]
+	return joined && owner.Name != target.Name && !equivalentBasePath(base, owner, target, renamedServices)
 }
 
 func equivalentBasePath(
@@ -210,6 +224,7 @@ func sameBoundaryFacts(base, head graph.Service) bool {
 		slices.Equal(base.Mounts, head.Mounts) &&
 		base.Privileged == head.Privileged &&
 		base.HostNetwork == head.HostNetwork &&
+		base.NetworkOwner == head.NetworkOwner &&
 		base.Reachability == head.Reachability
 }
 

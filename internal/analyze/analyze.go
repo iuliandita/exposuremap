@@ -13,7 +13,7 @@ import (
 
 const (
 	// RulePackVersion identifies the deterministic Compose boundary rules.
-	RulePackVersion = "compose-v7"
+	RulePackVersion = "compose-v8"
 
 	ruleNewHostPort   = "EM-COMPOSE-001"
 	ruleBindWidened   = "EM-COMPOSE-002"
@@ -34,23 +34,31 @@ func Compare(base, head graph.Revision) Analysis {
 		return Analysis{Changes: []report.Change{}, Findings: []report.Finding{}}
 	}
 	baseServices := serviceIndex(base)
+	headServices := serviceIndex(head)
 	baseExposures := hostExposureSet(base)
 	headExposures := hostExposureSet(head)
 	findings := make([]report.Finding, 0)
 	for _, headService := range head.Services {
 		baseService := baseServices[headService.Name]
 		findings = append(findings, compareBindings(head, baseService, headService, baseExposures, headExposures)...)
-		if headService.HostNetwork && !baseService.HostNetwork {
+		// A joined service follows its owner, whose own finding names it.
+		owner := headServices[headService.NetworkOwner]
+		ownerChanged := owner.HostNetwork && !baseServices[owner.Name].HostNetwork
+		if headService.HostNetwork && !baseService.HostNetwork && !ownerChanged {
+			evidence := "network_mode: host added"
+			if headService.NetworkOwner != "" {
+				evidence = "network_mode: service:" + headService.NetworkOwner + " added, which uses the host network"
+			}
 			findings = append(findings, report.Finding{
 				RuleID:      ruleHostNetwork,
 				Title:       "Host network mode introduced",
 				Severity:    "high",
 				Confidence:  "high",
 				Service:     headService.Name,
-				Evidence:    "network_mode: host added",
+				Evidence:    evidence,
 				Base:        "service did not use the host network namespace",
 				Head:        "service uses the host network namespace",
-				Impact:      slices.Concat(entryImpact(headService), hostLoopbackImpact(head, headService), hostControlImpact(headService)),
+				Impact:      slices.Concat(entryImpact(headService), sharedNetworkImpact(head, headService), hostLoopbackImpact(head, headService), hostControlImpact(headService)),
 				Remediation: "Use an isolated Compose network and publish only required ports.",
 			})
 		}
@@ -63,6 +71,7 @@ func Compare(base, head graph.Revision) Analysis {
 		Changes: report.SortChanges(slices.Concat(
 			compareHostExposure(base, head), compareProxyRoutes(base, head),
 			compareEntryPoints(base, head), comparePeerPaths(base, head),
+			compareSharedNetworks(base, head),
 		)),
 		Findings: report.SortFindings(findings),
 	}
@@ -105,7 +114,7 @@ func compareBindings(
 				Evidence:    bindingLabel(binding),
 				Base:        "binding absent",
 				Head:        bindingLabel(binding),
-				Impact:      slices.Concat(bindingImpact(binding), peerImpact(revision, head), hostControlImpact(head)),
+				Impact:      slices.Concat(bindingImpact(binding), sharedNetworkImpact(revision, head), peerImpact(revision, head), hostControlImpact(head)),
 				Remediation: "Remove the binding or restrict it to the narrowest required host address.",
 			})
 			continue
@@ -133,7 +142,7 @@ func compareBindings(
 				Evidence:    bindingLabel(baseBinding) + " -> " + bindingLabel(binding),
 				Base:        bindingLabel(baseBinding),
 				Head:        bindingLabel(binding),
-				Impact:      slices.Concat(bindingImpact(binding), peerImpact(revision, head), hostControlImpact(head)),
+				Impact:      slices.Concat(bindingImpact(binding), sharedNetworkImpact(revision, head), peerImpact(revision, head), hostControlImpact(head)),
 				Remediation: "Restore a loopback host address unless non-local access is intentional.",
 			})
 			break
@@ -177,12 +186,16 @@ func containsWildcard(bindings []graph.Binding) bool {
 
 func compareSensitiveCapabilities(base, head graph.Service) []report.Finding {
 	result := make([]report.Finding, 0)
+	confidence := "high"
+	if head.NetworkOwner != "" && !head.HostNetwork {
+		confidence = "medium"
+	}
 	if head.Privileged && !base.Privileged {
 		result = append(result, report.Finding{
 			RuleID:      ruleSensitiveHost,
 			Title:       "Host-exposed service became privileged",
 			Severity:    "high",
-			Confidence:  "high",
+			Confidence:  confidence,
 			Service:     head.Name,
 			Evidence:    "privileged: false -> true",
 			Base:        "privileged mode disabled",
@@ -211,7 +224,7 @@ func compareSensitiveCapabilities(base, head graph.Service) []report.Finding {
 			RuleID:      ruleSensitiveHost,
 			Title:       "Host-exposed service gained a sensitive mount",
 			Severity:    severity,
-			Confidence:  "high",
+			Confidence:  confidence,
 			Service:     head.Name,
 			Evidence:    label,
 			Base:        "mount absent",

@@ -142,3 +142,13 @@ func TestSensitiveHostPathsRespectPathBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeMarksUnknownNetworkOwnerIncomplete(t *testing.T) {
+	revision := graph.Normalize(graph.Revision{
+		Complete: true,
+		Services: []graph.Service{{Name: "app", NetworkOwner: "missing"}},
+	})
+	if revision.Complete {
+		t.Fatal("revision with an unknown network owner is complete")
+	}
+}
