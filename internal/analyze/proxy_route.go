@@ -17,33 +17,58 @@ type declaredRoute struct {
 	label  string
 }
 
-// compareProxyRoutes lists changes to the routes that proxy labels declare.
+// compareProxyRoutes lists changes to the routes that proxy labels declare. A
+// service that swaps one router for another keeps being routed, so that is one
+// change: it is what a renamed router or a move to newer label syntax looks like.
 func compareProxyRoutes(base, head graph.Revision) []report.Change {
-	const absent = "no enabled route"
 	baseRoutes := proxyRouteIndex(base, pureServiceRenames(base, head))
 	headRoutes := proxyRouteIndex(head, nil)
+	added := unmatchedRouters(headRoutes, baseRoutes)
+	removed := unmatchedRouters(baseRoutes, headRoutes)
 	changes := make([]report.Change, 0)
+	changed := func(before, after declaredRoute) {
+		changes = append(changes, report.Change{
+			Kind: report.ChangeProxyRouteChanged, Source: after.source, Base: before.label, Head: after.label,
+		})
+	}
 	for key, route := range headRoutes {
-		before, exists := baseRoutes[key]
-		switch {
-		case !exists:
+		if before, exists := baseRoutes[key]; exists && before.label != route.label {
+			changed(before, route)
+		}
+	}
+	for service, keys := range added {
+		if len(keys) == 1 && len(removed[service]) == 1 {
+			changed(baseRoutes[removed[service][0]], headRoutes[keys[0]])
+			delete(removed, service)
+			continue
+		}
+		for _, key := range keys {
 			changes = append(changes, report.Change{
-				Kind: report.ChangeProxyRouteAdded, Source: route.source, Base: absent, Head: route.label,
-			})
-		case before.label != route.label:
-			changes = append(changes, report.Change{
-				Kind: report.ChangeProxyRouteChanged, Source: route.source, Base: before.label, Head: route.label,
+				Kind: report.ChangeProxyRouteAdded, Source: headRoutes[key].source,
+				Base: "no enabled router " + key.router, Head: headRoutes[key].label,
 			})
 		}
 	}
-	for key, route := range baseRoutes {
-		if _, exists := headRoutes[key]; !exists {
+	for _, keys := range removed {
+		for _, key := range keys {
 			changes = append(changes, report.Change{
-				Kind: report.ChangeProxyRouteRemoved, Source: route.source, Base: route.label, Head: absent,
+				Kind: report.ChangeProxyRouteRemoved, Source: baseRoutes[key].source,
+				Base: baseRoutes[key].label, Head: "no enabled router " + key.router,
 			})
 		}
 	}
 	return changes
+}
+
+// unmatchedRouters groups the routers that exist only in routes by service.
+func unmatchedRouters(routes, others map[routeKey]declaredRoute) map[string][]routeKey {
+	result := make(map[string][]routeKey)
+	for key := range routes {
+		if _, exists := others[key]; !exists {
+			result[key.service] = append(result[key.service], key)
+		}
+	}
+	return result
 }
 
 func proxyRouteIndex(revision graph.Revision, renamed map[string]string) map[routeKey]declaredRoute {

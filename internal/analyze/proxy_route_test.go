@@ -14,6 +14,8 @@ func TestCompareReportsProxyRouteChanges(t *testing.T) {
 	}
 	guarded := graph.Route{Router: "http/app", Rule: "Host(`a`)", EntryPoints: []string{"web"}, Middlewares: []string{"auth"}}
 	open := graph.Route{Router: "http/app", Rule: "Host(`a`)", EntryPoints: []string{"web"}}
+	legacy := graph.Route{Router: "frontend", Rule: "Host:a"}
+	second := graph.Route{Router: "http/b", Rule: "Host(`b`)"}
 	const guardedLabel, openLabel = "http/app: Host(`a`); entrypoints web; middlewares auth", "http/app: Host(`a`); entrypoints web"
 	tests := map[string]struct {
 		base, head graph.Revision
@@ -22,11 +24,17 @@ func TestCompareReportsProxyRouteChanges(t *testing.T) {
 		"unchanged": {web("web", guarded), web("web", guarded), []report.Change{}},
 		"renamed":   {web("old", guarded), web("web", guarded), []report.Change{}},
 		"added": {web("web"), web("web", open), []report.Change{
-			{Kind: report.ChangeProxyRouteAdded, Source: "web", Base: "no enabled route", Head: openLabel}}},
+			{Kind: report.ChangeProxyRouteAdded, Source: "web", Base: "no enabled router http/app", Head: openLabel}}},
 		"removed": {web("web", open), web("web"), []report.Change{
-			{Kind: report.ChangeProxyRouteRemoved, Source: "web", Base: openLabel, Head: "no enabled route"}}},
+			{Kind: report.ChangeProxyRouteRemoved, Source: "web", Base: openLabel, Head: "no enabled router http/app"}}},
 		"lost its middleware": {web("web", guarded), web("web", open), []report.Change{
 			{Kind: report.ChangeProxyRouteChanged, Source: "web", Base: guardedLabel, Head: openLabel}}},
+		"moved to new label syntax": {web("web", legacy), web("web", open), []report.Change{
+			{Kind: report.ChangeProxyRouteChanged, Source: "web", Base: "frontend: Host:a", Head: openLabel}}},
+		"ambiguous replacement": {web("web", legacy), web("web", open, second), []report.Change{
+			{Kind: report.ChangeProxyRouteAdded, Source: "web", Base: "no enabled router http/app", Head: openLabel},
+			{Kind: report.ChangeProxyRouteAdded, Source: "web", Base: "no enabled router http/b", Head: "http/b: Host(`b`)"},
+			{Kind: report.ChangeProxyRouteRemoved, Source: "web", Base: "frontend: Host:a", Head: "no enabled router frontend"}}},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {

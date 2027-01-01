@@ -26,7 +26,7 @@ It lists these informational changes:
 
 - `host-port-added` and `host-port-removed`: a service started or stopped publishing an exact host binding. A narrowed or renumbered port is one of each.
 - `host-network-added` and `host-network-removed`: a service joined or left the host network.
-- `proxy-route-added`, `proxy-route-changed`, and `proxy-route-removed`: a route that a service declares in its Traefik labels, with its rule, entrypoints, and middlewares. A route that loses a middleware is a change.
+- `proxy-route-added`, `proxy-route-changed`, and `proxy-route-removed`: a route that a service declares in its Traefik labels, with its rule, entrypoints, and middlewares. A route that loses a middleware is a change, and so is one router replaced by another on the same service.
 - `peer-path-added` and `peer-path-removed`: a host-exposed service gained or lost a shared network with a distinct peer.
 - `peer-path-exposed` and `peer-path-unexposed`: the shared network stayed, but the source became host-exposed or stopped being host-exposed.
 
