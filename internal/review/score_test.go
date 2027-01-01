@@ -38,16 +38,94 @@ func TestScoreRejectsDuplicateReviewerRole(t *testing.T) {
 }
 
 func TestScoreRequiresIndependentReviewerIdentities(t *testing.T) {
-	corpus, results, assessments := exactGateFixture()
-	for index := range assessments {
-		if assessments[index].CaseID == "case-01" {
-			assessments[index].Reviewer = "same-reviewer"
+	for _, caseID := range []string{"case-01", "case-11"} {
+		for _, test := range []struct {
+			name      string
+			reviewers map[review.Role]string
+		}{
+			{
+				name:      "secondary is primary",
+				reviewers: map[review.Role]string{review.RolePrimary: "one", review.RoleSecondary: "one"},
+			},
+			{
+				name:      "adjudicator is primary",
+				reviewers: map[review.Role]string{review.RolePrimary: "one", review.RoleSecondary: "two", review.RoleAdjudicator: "one"},
+			},
+			{
+				name:      "adjudicator is secondary",
+				reviewers: map[review.Role]string{review.RolePrimary: "one", review.RoleSecondary: "two", review.RoleAdjudicator: "two"},
+			},
+		} {
+			t.Run(caseID+" "+test.name, func(t *testing.T) {
+				corpus, results, assessments := exactGateFixture()
+				template := assessments[0]
+				template.CaseID = caseID
+				if caseID != "case-01" {
+					template.FindingReviews = nil
+				}
+				assessments = slices.DeleteFunc(assessments, func(assessment review.Assessment) bool {
+					return assessment.CaseID == caseID
+				})
+				for role, reviewer := range test.reviewers {
+					assessment := template
+					assessment.Role, assessment.Reviewer = role, reviewer
+					assessments = append(assessments, assessment)
+				}
+
+				_, err := review.Score(corpus, results, assessments)
+				if err == nil || !strings.Contains(err.Error(), caseID+" requires independent reviewers") {
+					t.Fatalf("Score() error = %v, want reviewer independence error", err)
+				}
+			})
 		}
 	}
+}
 
-	_, err := review.Score(corpus, results, assessments)
-	if err == nil || !strings.Contains(err.Error(), "independent reviewers") {
-		t.Fatalf("Score() error = %v, want reviewer independence error", err)
+func TestScoreRequiresAdjudicationWithoutFindings(t *testing.T) {
+	tests := []struct {
+		name            string
+		proposedFailure bool
+		unreviewed      bool
+		change          func(*review.Assessment)
+		wantError       bool
+	}{
+		{name: "agreement", change: func(*review.Assessment) {}},
+		{name: "proposed failure", proposedFailure: true, change: func(*review.Assessment) {}, wantError: true},
+		{name: "unreviewed proposed failure", proposedFailure: true, unreviewed: true, wantError: true},
+		{name: "correctness", change: func(a *review.Assessment) { a.FactuallyCorrect = false }, wantError: true},
+		{name: "severity", change: func(a *review.Assessment) { a.SeverityJustified = false }, wantError: true},
+		{name: "usefulness", change: func(a *review.Assessment) { a.UsefulBeyondRawDiff = false }, wantError: true},
+		{name: "unsupported claims", change: func(a *review.Assessment) { a.UnsupportedClaims = []string{"claim"} }, wantError: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			corpus, results, assessments := exactGateFixture()
+			results[10].ProposedFailure = test.proposedFailure
+			primary, secondary := assessments[0], assessments[1]
+			primary.CaseID, secondary.CaseID = "case-11", "case-11"
+			primary.FindingReviews, secondary.FindingReviews = nil, nil
+			if !test.unreviewed {
+				test.change(&secondary)
+				assessments = append(assessments, primary, secondary)
+			}
+
+			_, err := review.Score(corpus, results, assessments)
+			if !test.wantError {
+				if err != nil {
+					t.Fatalf("Score() error = %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "case-11 requires adjudication") {
+				t.Fatalf("Score() error = %v, want adjudication requirement", err)
+			}
+
+			adjudicator := primary
+			adjudicator.Role, adjudicator.Reviewer = review.RoleAdjudicator, "owner"
+			if _, err := review.Score(corpus, results, append(assessments, adjudicator)); err != nil {
+				t.Fatalf("Score() with adjudicator error = %v", err)
+			}
+		})
 	}
 }
 
