@@ -1,0 +1,54 @@
+package report_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/iuliandita/exposuremap/internal/report"
+)
+
+func TestRenderMermaid(t *testing.T) {
+	tests := map[string]struct {
+		value report.Report
+		want  string
+	}{
+		"changes": {
+			value: report.Complete([]report.Change{
+				{Kind: report.ChangeHostPortAdded, Source: "web", Head: "*:80->80/tcp"},
+				{Kind: report.ChangePeerPathRemoved, Source: "web", Network: "a\"]; x", Target: "db"},
+			}, []report.Finding{{RuleID: "EM-COMPOSE-001", Service: "web"}, {RuleID: "EM-COMPOSE-002", Service: "web"}}),
+			want: `flowchart LR
+  host(("host"))
+  s1["web"]
+  host -->|"+ *:80-#62;80/tcp"| s1
+  s2["db"]
+  s1 -.->|"- a#34;]; x"| s2
+  class s1 finding
+  classDef finding stroke:#d97706,stroke-width:3px
+`,
+		},
+		"path change only": {
+			value: report.Complete([]report.Change{{Kind: report.ChangePeerPathAdded, Source: "web", Network: "app", Target: "db"}}, nil),
+			want:  "flowchart LR\n  s1[\"web\"]\n  s2[\"db\"]\n  s1 -->|\"+ app\"| s2\n",
+		},
+		"no changes": {
+			value: report.Complete(nil, nil),
+			want:  "flowchart LR\n  note[\"No observed host-port or peer-path changes.\"]\n",
+		},
+		"incomplete": {
+			value: report.Incomplete("head: unsupported"),
+			want:  "flowchart LR\n  note[\"Analysis is incomplete. No changes were evaluated.\"]\n",
+		},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			var output strings.Builder
+			if err := report.RenderMermaid(&output, test.value); err != nil {
+				t.Fatalf("RenderMermaid() error = %v", err)
+			}
+			if output.String() != test.want {
+				t.Fatalf("output =\n%s\nwant\n%s", output.String(), test.want)
+			}
+		})
+	}
+}

@@ -48,6 +48,33 @@ func TestRunDiffRendersMarkdown(t *testing.T) {
 	}
 }
 
+func TestRunDiffRendersSARIFRelativeToWorkingDirectory(t *testing.T) {
+	root := t.TempDir()
+	base := writeCLICompose(t, root, "base.yaml", composeWithPort("127.0.0.1"))
+	head := writeCLICompose(t, root, "head.yaml", composeWithPort("0.0.0.0"))
+	args := []string{"diff", "--base", base, "--head", head, "--format", "sarif"}
+
+	t.Chdir(t.TempDir())
+	var stdout, stderr bytes.Buffer
+	if code := cli.Run(args, &stdout, &stderr); code != 2 || stdout.Len() != 0 {
+		t.Fatalf("outside working directory: code = %d, stdout = %q", code, stdout.String())
+	}
+
+	t.Chdir(root)
+	stderr.Reset()
+	if code := cli.Run(args, &stdout, &stderr); code != 0 {
+		t.Fatalf("code = %d, stderr = %q", code, stderr.String())
+	}
+	for _, want := range []string{`"uri": "head.yaml"`, `"startLine": 2`, `"ruleId": "EM-COMPOSE-002"`} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Errorf("SARIF missing %s:\n%s", want, stdout.String())
+		}
+	}
+	if strings.Contains(stdout.String(), root) {
+		t.Error("SARIF contains the local path")
+	}
+}
+
 func TestRunDiffRendersPeerPathJSON(t *testing.T) {
 	directory := t.TempDir()
 	base := writeCLICompose(t, directory, "base.yaml", composeWithPeer(false))

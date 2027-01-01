@@ -52,6 +52,11 @@ go run ./cmd/exposuremap diff \
   --format json
 ```
 
+`--format` also accepts `markdown`, `mermaid`, and `sarif`:
+
+- `mermaid` draws the informational changes. Solid edges are exposure that head adds, dotted edges are exposure that it removes, and services with a finding have a thick border.
+- `sarif` is for code-scanning upload. Run it from the repository root, because locations are relative to the working directory. Every result has level `warning` and no security severity, so an upload does not fail a check by default. Incomplete analysis gives an `EM-INCOMPLETE` result instead of an empty list. Services declared only in an included or extended file are placed on the first line of the head file.
+
 Repeat `--base-override` or `--head-override` in Compose merge order. Each revision defaults its import root to the primary file's directory. Use an explicit root when approved local imports live in a parent directory:
 
 ```sh
