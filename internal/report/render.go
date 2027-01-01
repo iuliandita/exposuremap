@@ -45,7 +45,7 @@ func RenderMarkdown(writer io.Writer, value Report) error {
 	case !value.Complete:
 		fmt.Fprintln(&output, "No changes were evaluated because analysis is incomplete.")
 	case len(value.Changes) == 0:
-		fmt.Fprintln(&output, "No observed host-port or peer-path changes.")
+		fmt.Fprintln(&output, "No observed host-port, proxy-route, or peer-path changes.")
 	default:
 		for _, change := range value.Changes {
 			if change.Target == "" {

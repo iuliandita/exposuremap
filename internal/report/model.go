@@ -54,6 +54,10 @@ const (
 	ChangeHostPortRemoved    ChangeKind = "host-port-removed"
 	ChangeHostNetworkAdded   ChangeKind = "host-network-added"
 	ChangeHostNetworkRemoved ChangeKind = "host-network-removed"
+
+	ChangeProxyRouteAdded   ChangeKind = "proxy-route-added"
+	ChangeProxyRouteChanged ChangeKind = "proxy-route-changed"
+	ChangeProxyRouteRemoved ChangeKind = "proxy-route-removed"
 )
 
 // Change describes one informational difference between revisions. Network and

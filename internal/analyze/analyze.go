@@ -12,7 +12,7 @@ import (
 
 const (
 	// RulePackVersion identifies the deterministic Compose boundary rules.
-	RulePackVersion = "compose-v5"
+	RulePackVersion = "compose-v6"
 
 	ruleNewHostPort   = "EM-COMPOSE-001"
 	ruleBindWidened   = "EM-COMPOSE-002"
@@ -59,7 +59,9 @@ func Compare(base, head graph.Revision) Analysis {
 	}
 	findings = append(findings, compareDataServicePaths(base, head)...)
 	return Analysis{
-		Changes:  report.SortChanges(append(compareHostExposure(base, head), comparePeerPaths(base, head)...)),
+		Changes: report.SortChanges(slices.Concat(
+			compareHostExposure(base, head), compareProxyRoutes(base, head), comparePeerPaths(base, head),
+		)),
 		Findings: report.SortFindings(findings),
 	}
 }

@@ -31,9 +31,13 @@ func TestRenderMermaid(t *testing.T) {
 			value: report.Complete([]report.Change{{Kind: report.ChangePeerPathAdded, Source: "web", Network: "app", Target: "db"}}, nil),
 			want:  "flowchart LR\n  s1[\"web\"]\n  s2[\"db\"]\n  s1 -->|\"+ app\"| s2\n",
 		},
+		"proxy route": {
+			value: report.Complete([]report.Change{{Kind: report.ChangeProxyRouteRemoved, Source: "web", Base: "http/web: Host(`a`)"}}, nil),
+			want:  "flowchart LR\n  proxy((\"proxy\"))\n  s1[\"web\"]\n  proxy -.->|\"- http/web: Host(#96;a#96;)\"| s1\n",
+		},
 		"no changes": {
 			value: report.Complete(nil, nil),
-			want:  "flowchart LR\n  note[\"No observed host-port or peer-path changes.\"]\n",
+			want:  "flowchart LR\n  note[\"No observed host-port, proxy-route, or peer-path changes.\"]\n",
 		},
 		"incomplete": {
 			value: report.Incomplete("head: unsupported"),
