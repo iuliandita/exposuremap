@@ -70,7 +70,7 @@ func TestComparePeerPathsTracksReachablePeerSet(t *testing.T) {
 
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			if got := Compare(test.base, test.head).Changes; !slices.Equal(got, test.want) {
+			if got := pathChanges(Compare(test.base, test.head).Changes); !slices.Equal(got, test.want) {
 				t.Fatalf("changes = %#v, want %#v", got, test.want)
 			}
 		})
@@ -90,12 +90,12 @@ func TestComparePeerPathsTracksExposureAndServiceLifecycle(t *testing.T) {
 		"source becomes exposed": {
 			base: normalizedRevision(internalSource, target),
 			head: normalizedRevision(exposedSource, target),
-			want: []report.Change{addedPeerPath("gateway", "inbound", "dashboard")},
+			want: []report.Change{exposedPeerPath("gateway", "inbound", "dashboard")},
 		},
 		"source stops being exposed": {
 			base: normalizedRevision(exposedSource, target),
 			head: normalizedRevision(internalSource, target),
-			want: []report.Change{removedPeerPath("gateway", "inbound", "dashboard")},
+			want: []report.Change{unexposedPeerPath("gateway", "inbound", "dashboard")},
 		},
 		"target added": {
 			base: normalizedRevision(exposedSource),
@@ -111,7 +111,7 @@ func TestComparePeerPathsTracksExposureAndServiceLifecycle(t *testing.T) {
 
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			if got := Compare(test.base, test.head).Changes; !slices.Equal(got, test.want) {
+			if got := pathChanges(Compare(test.base, test.head).Changes); !slices.Equal(got, test.want) {
 				t.Fatalf("changes = %#v, want %#v", got, test.want)
 			}
 		})
@@ -126,8 +126,8 @@ func TestComparePeerPathsPreservesPathWhenTargetBecomesExposed(t *testing.T) {
 	)
 	head := normalizedRevision(gateway, exposedService("dashboard", "inbound"))
 
-	want := []report.Change{addedPeerPath("dashboard", "inbound", "gateway")}
-	if got := Compare(base, head).Changes; !slices.Equal(got, want) {
+	want := []report.Change{exposedPeerPath("dashboard", "inbound", "gateway")}
+	if got := pathChanges(Compare(base, head).Changes); !slices.Equal(got, want) {
 		t.Fatalf("changes = %#v, want reverse addition without false removal %#v", got, want)
 	}
 }
@@ -153,7 +153,7 @@ func TestComparePeerPathsUsesUniqueRenameIdentity(t *testing.T) {
 
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			if got := Compare(test.base, test.head).Changes; len(got) != 0 {
+			if got := pathChanges(Compare(test.base, test.head).Changes); len(got) != 0 {
 				t.Fatalf("changes = %#v, want none for unique rename", got)
 			}
 		})
@@ -179,7 +179,7 @@ func TestComparePeerPathsLeavesAmbiguousTargetsUnmatched(t *testing.T) {
 		removedPeerPath("gateway", "inbound", "old-b"),
 	}
 
-	if got := Compare(base, head).Changes; !slices.Equal(got, want) {
+	if got := pathChanges(Compare(base, head).Changes); !slices.Equal(got, want) {
 		t.Fatalf("changes = %#v, want %#v", got, want)
 	}
 }
@@ -195,7 +195,7 @@ func TestComparePeerPathsDoesNotCollapseDuplicateSource(t *testing.T) {
 		addedPeerPath("gateway", "inbound", "api"),
 	}
 
-	if got := Compare(base, head).Changes; !slices.Equal(got, want) {
+	if got := pathChanges(Compare(base, head).Changes); !slices.Equal(got, want) {
 		t.Fatalf("changes = %#v, want %#v", got, want)
 	}
 }
@@ -212,7 +212,7 @@ func TestPeerPathOrderingAndRepresentativeNetwork(t *testing.T) {
 		addedPeerPath("gateway", "alpha", "a-target"),
 		addedPeerPath("gateway", "alpha", "z-target"),
 	}
-	if got := Compare(base, head).Changes; !slices.Equal(got, wantAdded) {
+	if got := pathChanges(Compare(base, head).Changes); !slices.Equal(got, wantAdded) {
 		t.Fatalf("added changes = %#v, want %#v", got, wantAdded)
 	}
 
@@ -222,7 +222,7 @@ func TestPeerPathOrderingAndRepresentativeNetwork(t *testing.T) {
 	)
 	head = normalizedRevision(source)
 	wantRemoved := []report.Change{removedPeerPath("gateway", "alpha", "dashboard")}
-	if got := Compare(base, head).Changes; !slices.Equal(got, wantRemoved) {
+	if got := pathChanges(Compare(base, head).Changes); !slices.Equal(got, wantRemoved) {
 		t.Fatalf("removed changes = %#v, want %#v", got, wantRemoved)
 	}
 }
@@ -241,7 +241,7 @@ func TestComparePeerPathsEmitsBothOrderedExposedPaths(t *testing.T) {
 		addedPeerPath("gateway", "shared", "api"),
 	}
 
-	if got := Compare(base, head).Changes; !slices.Equal(got, want) {
+	if got := pathChanges(Compare(base, head).Changes); !slices.Equal(got, want) {
 		t.Fatalf("changes = %#v, want %#v", got, want)
 	}
 }
@@ -305,4 +305,24 @@ func removedPeerPath(source, network, target string) report.Change {
 		Base:    source + " -> " + network + " -> " + target,
 		Head:    "peer path absent",
 	}
+}
+
+func exposedPeerPath(source, network, target string) report.Change {
+	change := addedPeerPath(source, network, target)
+	change.Kind = report.ChangePeerPathExposed
+	change.Base = source + " and " + target + " shared " + network + ", but " + source + " was not host-exposed"
+	return change
+}
+
+func unexposedPeerPath(source, network, target string) report.Change {
+	change := removedPeerPath(source, network, target)
+	change.Kind = report.ChangePeerPathUnexposed
+	change.Head = source + " and " + target + " still share " + network + ", but " + source + " is no longer host-exposed"
+	return change
+}
+
+func pathChanges(changes []report.Change) []report.Change {
+	return slices.DeleteFunc(changes, func(change report.Change) bool {
+		return change.Target == ""
+	})
 }

@@ -22,12 +22,14 @@ ExposureMap will not call a service Internet-accessible unless explicit project 
 
 The current CLI accepts one primary Compose file plus explicit ordered overrides for each revision. It supports bounded local includes and service inheritance, then normalizes services, resolved image references, published ports, Compose networks, bind mounts, privileged mode, and host network mode with the reference `compose-go` loader. Exact plain `${NAME}` expressions in the published-port position are preserved as symbolic bindings.
 
-It emits two informational peer-path change kinds:
+It lists these informational changes:
 
-- `peer-path-added`: a host-exposed source gained a shared-network route to a distinct peer.
-- `peer-path-removed`: a previously observed host-exposed-source route to a peer disappeared.
+- `host-port-added` and `host-port-removed`: a service started or stopped publishing an exact host binding. A narrowed or renumbered port is one of each.
+- `host-network-added` and `host-network-removed`: a service joined or left the host network.
+- `peer-path-added` and `peer-path-removed`: a host-exposed service gained or lost a shared network with a distinct peer.
+- `peer-path-exposed` and `peer-path-unexposed`: the shared network stayed, but the source became host-exposed or stopped being host-exposed.
 
-Peer changes have no severity, confidence, or remediation. They never affect the exit code or warning scorer.
+Changes have no severity, confidence, or remediation. They never affect the exit code or warning scorer. Ports declared on a service with `network_mode: none` are ignored, because Docker does not publish them.
 
 The five deterministic warning rules are:
 
@@ -102,7 +104,7 @@ For services with a local build, the adapter reads the referenced Dockerfile onl
 - Independent primary/secondary review with required human adjudication.
 - Exact technical gates for completeness, resolution, precision, usefulness, and false CI failures.
 - Immutable case materialization with upstream blob SHAs, local SHA-256 checksums, and bounded private cache files.
-- A deterministic graph, informational peer-path changes, five Compose warning rules, and stable JSON/Markdown reports.
+- A deterministic graph, informational host-port and peer-path changes, five Compose warning rules, and stable JSON/Markdown reports.
 - Atomic benchmark run bundles with scorer-compatible results and per-case review reports.
 - Deterministic training-derived mutations for each implemented rule.
 

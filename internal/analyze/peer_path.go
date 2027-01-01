@@ -18,45 +18,59 @@ type peerPath struct {
 
 func comparePeerPaths(base, head graph.Revision) []report.Change {
 	renamed := pureServiceRenames(base, head)
-	basePaths := peerPathIndex(base, renamed)
-	headPaths := peerPathIndex(head, nil)
+	basePaths := peerPathIndex(base, renamed, true)
+	headPaths := peerPathIndex(head, nil, true)
+	baseShared := peerPathIndex(base, renamed, false)
+	headShared := peerPathIndex(head, nil, false)
 	changes := make([]report.Change, 0)
 
 	for pair, path := range headPaths {
 		if _, exists := basePaths[pair]; exists {
 			continue
 		}
-		evidence := path.source + " -> " + path.network + " -> " + path.target
-		changes = append(changes, report.Change{
+		change := report.Change{
 			Kind:    report.ChangePeerPathAdded,
 			Source:  path.source,
 			Network: path.network,
 			Target:  path.target,
 			Base:    "peer path absent",
-			Head:    evidence,
-		})
+			Head:    path.source + " -> " + path.network + " -> " + path.target,
+		}
+		if before, exists := baseShared[pair]; exists {
+			change.Kind = report.ChangePeerPathExposed
+			change.Base = before.source + " and " + before.target + " shared " + before.network +
+				", but " + before.source + " was not host-exposed"
+		}
+		changes = append(changes, change)
 	}
 	for pair, path := range basePaths {
 		if _, exists := headPaths[pair]; exists {
 			continue
 		}
-		evidence := path.source + " -> " + path.network + " -> " + path.target
-		changes = append(changes, report.Change{
+		change := report.Change{
 			Kind:    report.ChangePeerPathRemoved,
 			Source:  path.source,
 			Network: path.network,
 			Target:  path.target,
-			Base:    evidence,
+			Base:    path.source + " -> " + path.network + " -> " + path.target,
 			Head:    "peer path absent",
-		})
+		}
+		if after, exists := headShared[pair]; exists {
+			change.Kind = report.ChangePeerPathUnexposed
+			change.Head = after.source + " and " + after.target + " still share " + after.network +
+				", but " + after.source + " is no longer host-exposed"
+		}
+		changes = append(changes, change)
 	}
 	return report.SortChanges(changes)
 }
 
-func peerPathIndex(revision graph.Revision, renamed map[string]string) map[peerPair]peerPath {
+// peerPathIndex returns every ordered pair of services on a shared network, or
+// only the pairs whose source is host-exposed.
+func peerPathIndex(revision graph.Revision, renamed map[string]string, exposedOnly bool) map[peerPair]peerPath {
 	result := make(map[peerPair]peerPath)
 	for _, source := range revision.Services {
-		if source.Reachability != graph.ReachabilityHostExposed {
+		if exposedOnly && source.Reachability != graph.ReachabilityHostExposed {
 			continue
 		}
 		for _, target := range revision.Services {

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -72,7 +73,7 @@ func TestGenerateCreatesOneIsolatedCompleteMutationPerRule(t *testing.T) {
 	}
 }
 
-func TestGenerateIsolatesPeerPathChanges(t *testing.T) {
+func TestGenerateIsolatesBoundaryChanges(t *testing.T) {
 	item := mutationSourceCase()
 	cache := materializeMutationSource(t, item, []byte(`services:
   gateway:
@@ -101,18 +102,24 @@ func TestGenerateIsolatesPeerPathChanges(t *testing.T) {
 	}
 
 	for index, caseReport := range evaluation.Reports {
-		ruleID := evaluation.Results[index].Findings[0].RuleID
-		if ruleID == "EM-COMPOSE-005" {
-			if len(caseReport.Analyzer.Changes) != 1 ||
-				caseReport.Analyzer.Changes[0].Kind != report.ChangePeerPathAdded {
-				t.Fatalf("rule 005 changes = %#v", caseReport.Analyzer.Changes)
-			}
-			continue
+		ruleID := bundle.Corpus.Cases[index].ExpectedBoundary
+		kinds := make([]report.ChangeKind, 0)
+		for _, change := range caseReport.Analyzer.Changes {
+			kinds = append(kinds, change.Kind)
 		}
-		if len(caseReport.Analyzer.Changes) != 0 {
-			t.Fatalf("%s changes = %#v, want none", ruleID, caseReport.Analyzer.Changes)
+		if want := expectedChangeKinds[ruleID]; !slices.Equal(kinds, want) {
+			t.Errorf("%s change kinds = %v, want %v", ruleID, kinds, want)
 		}
 	}
+}
+
+// expectedChangeKinds lists every graph change one mutation may cause.
+var expectedChangeKinds = map[string][]report.ChangeKind{
+	"EM-COMPOSE-001": {report.ChangeHostPortAdded, report.ChangePeerPathExposed},
+	"EM-COMPOSE-002": {report.ChangeHostPortAdded, report.ChangeHostPortRemoved},
+	"EM-COMPOSE-003": {report.ChangeHostNetworkAdded},
+	"EM-COMPOSE-004": {},
+	"EM-COMPOSE-005": {report.ChangePeerPathAdded},
 }
 
 func TestGenerateCreatesTwentyValidCasesPerRule(t *testing.T) {
@@ -155,11 +162,16 @@ func TestGenerateCreatesTwentyValidCasesPerRule(t *testing.T) {
 		t.Fatalf("evaluate.Build() error = %v", err)
 	}
 	if evaluation.Summary.Complete != 100 || evaluation.Summary.Incomplete != 0 ||
-		evaluation.Summary.Findings != 100 || evaluation.Summary.Changes != 20 {
+		evaluation.Summary.Findings != 100 || evaluation.Summary.Changes != 120 {
 		t.Fatalf("evaluation summary = %#v", evaluation.Summary)
 	}
-	if evaluation.Summary.ChangeKinds["peer-path-added"] != 20 || len(evaluation.Summary.ChangeKinds) != 1 {
-		t.Fatalf("change kinds = %#v", evaluation.Summary.ChangeKinds)
+	for kind, want := range map[string]int{
+		"host-port-added": 40, "host-port-removed": 20, "host-network-added": 20,
+		"peer-path-added": 20, "peer-path-exposed": 20,
+	} {
+		if got := evaluation.Summary.ChangeKinds[kind]; got != want {
+			t.Fatalf("change kinds = %#v, want %d %s", evaluation.Summary.ChangeKinds, want, kind)
+		}
 	}
 	for _, ruleID := range []string{
 		"EM-COMPOSE-001",
@@ -175,19 +187,9 @@ func TestGenerateCreatesTwentyValidCasesPerRule(t *testing.T) {
 	if len(evaluation.Summary.Rules) != 5 {
 		t.Fatalf("rules = %#v, want exactly five", evaluation.Summary.Rules)
 	}
-	for index, caseReport := range evaluation.Reports {
-		result := evaluation.Results[index]
+	for index, result := range evaluation.Results {
 		if len(result.Findings) != 1 || result.Findings[0].RuleID != bundle.Corpus.Cases[index].ExpectedBoundary {
 			t.Fatalf("result[%d] = %#v, expected boundary %q", index, result, bundle.Corpus.Cases[index].ExpectedBoundary)
-		}
-		if result.Findings[0].RuleID == "EM-COMPOSE-005" {
-			if len(caseReport.Analyzer.Changes) != 1 || caseReport.Analyzer.Changes[0].Kind != report.ChangePeerPathAdded {
-				t.Fatalf("rule 005 changes = %#v", caseReport.Analyzer.Changes)
-			}
-			continue
-		}
-		if len(caseReport.Analyzer.Changes) != 0 {
-			t.Fatalf("%s changes = %#v, want none", result.Findings[0].RuleID, caseReport.Analyzer.Changes)
 		}
 	}
 }
@@ -230,7 +232,8 @@ func TestGenerateDataServiceMutationAddsIsolatedSourceAndTarget(t *testing.T) {
 	const sourceName = "exposuremap_mutation_005_01"
 	const targetName = sourceName + "_target"
 	const networkName = sourceName + "_network"
-	if len(base.Networks) != 1 || len(head.Networks) != 1 || base.Networks[networkName] == nil || head.Networks[networkName] == nil {
+	const edgeName = sourceName + "_edge"
+	if len(base.Networks) != 2 || len(head.Networks) != 2 || base.Networks[networkName] == nil || head.Networks[networkName] == nil {
 		t.Fatalf("networks = base:%#v head:%#v, want dedicated %q", base.Networks, head.Networks, networkName)
 	}
 	baseSource := base.Services[sourceName]
@@ -240,8 +243,9 @@ func TestGenerateDataServiceMutationAddsIsolatedSourceAndTarget(t *testing.T) {
 		!reflect.DeepEqual(baseSource.Ports, headSource.Ports) {
 		t.Fatalf("source services = base:%#v head:%#v", baseSource, headSource)
 	}
-	if baseSource.NetworkMode != "none" || headSource.NetworkMode != "" ||
-		len(baseSource.Networks) != 0 || !reflect.DeepEqual(headSource.Networks, []string{networkName}) {
+	if baseSource.NetworkMode != "" || headSource.NetworkMode != "" ||
+		!reflect.DeepEqual(baseSource.Networks, []string{edgeName}) ||
+		!reflect.DeepEqual(headSource.Networks, []string{edgeName, networkName}) {
 		t.Fatalf("source networking = base:%#v head:%#v", baseSource, headSource)
 	}
 	baseTarget := base.Services[targetName]
