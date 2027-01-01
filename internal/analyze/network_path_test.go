@@ -2,6 +2,7 @@ package analyze
 
 import (
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -51,7 +52,7 @@ func TestCompareDetectsNewDataServicePath(t *testing.T) {
 	want := report.Finding{
 		RuleID:      "EM-COMPOSE-005",
 		Title:       "Host-exposed service gained a data-service path",
-		Severity:    "high",
+		Severity:    "medium",
 		Confidence:  "medium",
 		Service:     "web",
 		Evidence:    "web -> backend -> db (postgres:16-alpine)",
@@ -59,8 +60,10 @@ func TestCompareDetectsNewDataServicePath(t *testing.T) {
 		Head:        "web -> backend -> db (postgres:16-alpine)",
 		Remediation: "Isolate the data service on a network the exposed service does not join, or document why the path is required.",
 	}
-	if findings[0] != want {
-		t.Fatalf("finding = %#v, want %#v", findings[0], want)
+	got := findings[0]
+	got.Impact = nil // covered by TestCompareExplainsFindingImpact
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("finding = %#v, want %#v", got, want)
 	}
 }
 

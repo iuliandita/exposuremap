@@ -69,15 +69,17 @@ type Change struct {
 
 // Finding describes one observed boundary change.
 type Finding struct {
-	RuleID      string `json:"rule_id"`
-	Title       string `json:"title"`
-	Severity    string `json:"severity"`
-	Confidence  string `json:"confidence"`
-	Service     string `json:"service"`
-	Evidence    string `json:"evidence"`
-	Base        string `json:"base"`
-	Head        string `json:"head"`
-	Remediation string `json:"remediation"`
+	RuleID     string `json:"rule_id"`
+	Title      string `json:"title"`
+	Severity   string `json:"severity"`
+	Confidence string `json:"confidence"`
+	Service    string `json:"service"`
+	Evidence   string `json:"evidence"`
+	Base       string `json:"base"`
+	Head       string `json:"head"`
+	// Impact lists what the change means for the service and its surroundings.
+	Impact      []string `json:"impact"`
+	Remediation string   `json:"remediation"`
 }
 
 // SortFindings returns a sorted copy suitable for stable rendering.

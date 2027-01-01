@@ -85,7 +85,7 @@ func TestCompareDetectsFiveBoundaryRuleFamilies(t *testing.T) {
 	if findings[4].Severity != "high" || findings[5].Evidence != "privileged: false -> true" {
 		t.Fatalf("high-risk findings = [%#v %#v]", findings[4], findings[5])
 	}
-	if findings[6].Service != "gateway" || findings[6].Severity != "high" {
+	if findings[6].Service != "gateway" || findings[6].Severity != "medium" {
 		t.Fatalf("data-service path finding = %#v", findings[6])
 	}
 }

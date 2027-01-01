@@ -105,7 +105,7 @@ go run ./cmd/exposuremap benchmark mutate \
 
 The generated directory contains its own `corpus.json` and checksum-verifiable `cases/` cache. Mutations append isolated synthetic configuration to a real training Compose document and never execute the source. The five warning families cover a new wildcard host port, loopback-to-wildcard widening, host networking, privileged or Docker-socket access on a host-exposed service, and a new path from a host-exposed source to a recognized data service.
 
-For a 20-per-rule `compose-v4` bundle, each mutation changes one boundary of one service, next to unchanged neighbors on dedicated networks. Rule 001 cases also report `host-port-added` and `peer-path-exposed`, rule 002 `host-port-added` and `host-port-removed`, rule 003 `host-network-added`, and rule 005 `peer-path-added`. Rule 004 cases report no informational change. Informational changes do not affect warning detection, mutation recall, or proposed-failure behavior.
+For a 20-per-rule `compose-v5` bundle, each mutation changes one boundary of one service, next to unchanged neighbors on dedicated networks. Rule 001 cases also report `host-port-added` and `peer-path-exposed`, rule 002 `host-port-added` and `host-port-removed`, rule 003 `host-network-added`, and rule 005 `peer-path-added`. Rule 004 cases report no informational change. Informational changes do not affect warning detection, mutation recall, or proposed-failure behavior.
 
 `--count-per-rule` must be between 1 and 100.
 

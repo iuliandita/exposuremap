@@ -76,7 +76,7 @@ func TestRenderMarkdownIsStableForCompleteReport(t *testing.T) {
 		[]report.Finding{{
 			RuleID: "EM-COMPOSE-001", Title: "New host port published", Severity: "medium", Confidence: "high",
 			Service: "web", Evidence: "*:8080->80/tcp", Base: "binding absent", Head: "*:8080->80/tcp",
-			Remediation: "Remove the binding.",
+			Impact: []string{"First effect.", "Second effect."}, Remediation: "Remove the binding.",
 		}},
 	)
 
@@ -97,7 +97,7 @@ func TestRenderMarkdownIsStableForCompleteReport(t *testing.T) {
 		"## EM-COMPOSE-001: New host port published",
 		"- Service: `web`",
 		"- Evidence: `*:8080->80/tcp`",
-		"### Remediation\n\nRemove the binding.",
+		"### Impact\n\n- First effect.\n- Second effect.\n\n### Remediation\n\nRemove the binding.",
 	}
 	for _, want := range wantParts {
 		if !strings.Contains(first, want) {
