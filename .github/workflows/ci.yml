@@ -63,3 +63,22 @@ jobs:
         run: |
           [[ "$COMPLETE" == true ]]
           grep -q '"version": "2.1.0"' "$SARIF_FILE"
+
+  image:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build --tag exposuremap:ci .
+
+      - name: Compare a project in the container
+        shell: bash
+        run: |
+          docker run --rm --read-only --tmpfs /tmp --network none --cap-drop ALL \
+            --volume "$PWD/testdata/action:/work:ro" exposuremap:ci \
+            diff --base compose.yaml --head compose.yaml --format json >report.json
+          grep -q '^  "complete": true,$' report.json

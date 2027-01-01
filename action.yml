@@ -1,5 +1,8 @@
 name: ExposureMap
 description: Report how a change to a Docker Compose file alters reachability and compromise blast radius.
+branding:
+  icon: map
+  color: blue
 inputs:
   compose-file:
     description: Primary Compose file, relative to the repository root.
