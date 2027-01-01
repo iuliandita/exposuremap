@@ -29,6 +29,7 @@ func (err *IncompleteError) Error() string {
 func parseProjectDetails(
 	ctx context.Context,
 	details types.ConfigDetails,
+	guard loader.ResourceLoader,
 	variables map[string]string,
 	content []byte,
 ) (graph.Revision, *types.Project, map[string]bool, error) {
@@ -39,6 +40,7 @@ func parseProjectDetails(
 	options := func(options *loader.Options) {
 		options.ResolvePaths = false
 		options.SkipResolveEnvironment = true
+		options.ResourceLoaders = []loader.ResourceLoader{guard}
 		options.SetProjectName("exposuremap", true)
 	}
 	rawOptions := func(raw *loader.Options) {

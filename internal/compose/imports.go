@@ -1,8 +1,11 @@
 package compose
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -10,6 +13,7 @@ import (
 	"github.com/compose-spec/compose-go/v2/loader"
 	"github.com/compose-spec/compose-go/v2/template"
 	"github.com/compose-spec/compose-go/v2/types"
+	"go.yaml.in/yaml/v4"
 )
 
 type includeSpec struct {
@@ -93,6 +97,10 @@ func (collector *importCollector) collectFile(
 	model, err := loadImportModel(ctx, collector.snapshot.path(path), content)
 	if err != nil {
 		return err
+	}
+	// The loader follows extends in jobs too, so jobs must be refused before it runs.
+	if _, exists := model["jobs"]; exists {
+		return incomplete("unsupported Compose construct: jobs")
 	}
 	flagUnresolvedBuildInterpolation(model, collector.lookup, collector.skipped)
 	includes, err := parseIncludeSpecs(model["include"])
@@ -249,6 +257,11 @@ func parseExtendsSpec(value any) (extendsSpec, error) {
 }
 
 func loadImportModel(ctx context.Context, filename string, content []byte) (map[string]any, error) {
+	// The loader resolves imports one document at a time. A later document can
+	// reset an import that was already followed, which hides it from this model.
+	if hasMultipleDocuments(content) {
+		return nil, incomplete("unsupported Compose construct: multiple YAML documents")
+	}
 	details := types.ConfigDetails{
 		WorkingDir: filepath.Dir(filename),
 		ConfigFiles: []types.ConfigFile{{
@@ -273,6 +286,15 @@ func loadImportModel(ctx context.Context, filename string, content []byte) (map[
 		return nil, fmt.Errorf("invalid compose import model")
 	}
 	return model, nil
+}
+
+func hasMultipleDocuments(content []byte) bool {
+	decoder := yaml.NewDecoder(bytes.NewReader(content))
+	var document yaml.Node
+	if err := decoder.Decode(&document); err != nil {
+		return false
+	}
+	return !errors.Is(decoder.Decode(&document), io.EOF)
 }
 
 func parseIncludeSpecs(value any) ([]includeSpec, error) {
@@ -375,4 +397,30 @@ func cleanRootRelative(path string) (string, error) {
 		return "", fmt.Errorf("unsafe compose import path")
 	}
 	return cleaned, nil
+}
+
+// uncapturedImports is a second barrier behind collectImports: it stops the
+// loader from opening an absolute path that is not part of the snapshot.
+type uncapturedImports struct {
+	snapshot *projectSnapshot
+}
+
+func (guard uncapturedImports) Accept(path string) bool {
+	if !filepath.IsAbs(path) {
+		return false
+	}
+	relative, err := filepath.Rel(guard.snapshot.directory, path)
+	if err != nil {
+		return true
+	}
+	_, captured := guard.snapshot.files[relative]
+	return !captured
+}
+
+func (guard uncapturedImports) Load(context.Context, string) (string, error) {
+	return "", fmt.Errorf("compose import was not captured")
+}
+
+func (guard uncapturedImports) Dir(path string) string {
+	return filepath.Dir(path)
 }

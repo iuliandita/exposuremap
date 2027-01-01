@@ -2,6 +2,7 @@ package compose
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -96,6 +97,10 @@ func ParseProject(ctx context.Context, input ProjectInput) (returnRevision graph
 		return value, exists
 	}
 	skippedBuilds, err := collectImports(ctx, snapshot, relativePaths[0], relativePaths, lookup)
+	var unsupported *IncompleteError
+	if errors.As(err, &unsupported) {
+		return graph.Revision{}, unsupported
+	}
 	if err != nil {
 		return graph.Revision{}, incomplete("prepare Compose project: invalid Compose import")
 	}
@@ -104,7 +109,9 @@ func ParseProject(ctx context.Context, input ProjectInput) (returnRevision graph
 		ConfigFiles: configFiles,
 		Environment: types.Mapping{},
 	}
-	revision, project, skippedEntries, parseError := parseProjectDetails(ctx, details, variables, snapshot.allContent())
+	revision, project, skippedEntries, parseError := parseProjectDetails(
+		ctx, details, uncapturedImports{snapshot}, variables, snapshot.allContent(),
+	)
 	if parseError != nil {
 		return graph.Revision{}, parseError
 	}
