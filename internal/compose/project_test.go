@@ -1009,3 +1009,71 @@ func writeProjectCompose(t *testing.T, root, relativePath, contents string) stri
 	}
 	return writeCompose(t, filepath.Dir(path), filepath.Base(path), contents)
 }
+
+func TestParseProjectNeverLoadsUncapturedImports(t *testing.T) {
+	outside := filepath.Join(t.TempDir(), "outside.yaml")
+	if err := os.WriteFile(outside, []byte(`services:
+  target:
+    image: outside-image
+    ports: ["7777:7777"]
+`), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	extends := "    extends: {file: " + outside + ", service: target}\n"
+	// The file is missing, so opening it fails before jobs are reported.
+	jobs := "jobs:\n  task:\n    extends: {file: " + outside + ".missing, service: target}\n    triggers: {manual: true}\n"
+	web := "services:\n  web:\n    image: nginx\n"
+	tests := map[string]struct {
+		files  map[string]string
+		reason string
+	}{
+		"extends reset by a later document": {
+			files:  map[string]string{"compose.yaml": "services:\n  web:\n" + extends + "---\nservices:\n  web:\n    extends: !reset null\n"},
+			reason: "multiple YAML documents",
+		},
+		"include reset by a later document": {
+			files:  map[string]string{"compose.yaml": "include: [" + outside + "]\n" + web + "---\ninclude: !reset []\n"},
+			reason: "multiple YAML documents",
+		},
+		"included file with several documents": {
+			files: map[string]string{
+				"compose.yaml": "include: [child.yaml]\n",
+				"child.yaml":   "services:\n  web:\n" + extends + "---\nservices:\n  web:\n    extends: !reset null\n",
+			},
+			reason: "multiple YAML documents",
+		},
+		"extended file with several documents": {
+			files: map[string]string{
+				"compose.yaml": "services:\n  web:\n    extends: {file: child.yaml, service: app}\n",
+				"child.yaml":   "services:\n  app:\n" + extends + "---\nservices:\n  app:\n    extends: !reset null\n",
+			},
+			reason: "multiple YAML documents",
+		},
+		"job extends": {
+			files:  map[string]string{"compose.yaml": web + jobs},
+			reason: "jobs",
+		},
+		"included job extends": {
+			files: map[string]string{
+				"compose.yaml": "include: [child.yaml]\n",
+				"child.yaml":   web + jobs,
+			},
+			reason: "jobs",
+		},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			for path, contents := range test.files {
+				writeProjectCompose(t, root, path, contents)
+			}
+			_, err := composeparser.ParseProject(context.Background(), composeparser.ProjectInput{
+				Primary: filepath.Join(root, "compose.yaml"),
+			})
+			assertIncomplete(t, err)
+			if want := "unsupported Compose construct: " + test.reason; err.Error() != want {
+				t.Fatalf("ParseProject() error = %q, want %q", err, want)
+			}
+		})
+	}
+}
