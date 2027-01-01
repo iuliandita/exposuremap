@@ -59,6 +59,7 @@ func dataServiceImage(image string) bool {
 func compareDataServicePaths(base, head graph.Revision) []report.Finding {
 	findings := make([]report.Finding, 0)
 	renamedServices := pureServiceRenames(base, head)
+	baseServices := serviceNames(base.Services)
 	for _, source := range head.Services {
 		if source.Reachability != graph.ReachabilityHostExposed {
 			continue
@@ -77,7 +78,7 @@ func compareDataServicePaths(base, head graph.Revision) []report.Finding {
 			}
 			evidence := source.Name + " -> " + networks[0] + " -> " + target.Name + " (" + image + ")"
 			severity := "high"
-			if loopbackOnlyEntry(source) {
+			if loopbackOnlyEntry(source) || !existedInBase(baseServices, target, renamedServices) {
 				severity = "medium"
 			}
 			findings = append(findings, report.Finding{
@@ -90,7 +91,7 @@ func compareDataServicePaths(base, head graph.Revision) []report.Finding {
 				Base:       "data-service path absent",
 				Head:       evidence,
 				Impact: slices.Concat(
-					[]string{"`" + target.Name + "` has no host port. `" + source.Name + "` is now a way to reach it from outside its networks."},
+					[]string{"`" + target.Name + "` has no host port. If `" + source.Name + "` is compromised, it can now be used to reach it."},
 					entryImpact(source), peerImpact(head, source), hostControlImpact(source),
 				),
 				Remediation: "Isolate the data service on a network the exposed service does not join, or document why the path is required.",
@@ -98,6 +99,20 @@ func compareDataServicePaths(base, head graph.Revision) []report.Finding {
 		}
 	}
 	return findings
+}
+
+// existedInBase separates a path to data that was already there from a data
+// service that is added together with the path.
+func existedInBase(baseNames map[string]struct{}, service graph.Service, renamedServices map[string]string) bool {
+	if _, exists := baseNames[service.Name]; exists {
+		return true
+	}
+	for _, headName := range renamedServices {
+		if headName == service.Name {
+			return true
+		}
+	}
+	return false
 }
 
 func equivalentBasePath(

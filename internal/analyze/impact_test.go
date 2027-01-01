@@ -73,14 +73,14 @@ func TestCompareExplainsFindingImpact(t *testing.T) {
 			base:   with(func(s *graph.Service) { s.Networks = nil; s.Bindings = []graph.Binding{loopback} }),
 			head:   with(func(s *graph.Service) { s.Bindings = []graph.Binding{loopback} }),
 			ruleID: ruleDataService, severity: "medium", want: []string{
-				"`db` has no host port. `web` is now a way to reach it from outside its networks.", loopbackOnly, peerImpact,
+				"`db` has no host port. If `web` is compromised, it can now be used to reach it.", loopbackOnly, peerImpact,
 			},
 		},
 		"data path behind an open port": {
 			base:   with(func(s *graph.Service) { s.Networks = nil; s.Bindings = []graph.Binding{wildcard} }),
 			head:   with(func(s *graph.Service) { s.Bindings = []graph.Binding{wildcard} }),
 			ruleID: ruleDataService, severity: "high", want: []string{
-				"`db` has no host port. `web` is now a way to reach it from outside its networks.", anyAddress, peerImpact,
+				"`db` has no host port. If `web` is compromised, it can now be used to reach it.", anyAddress, peerImpact,
 			},
 		},
 	}
@@ -97,6 +97,27 @@ func TestCompareExplainsFindingImpact(t *testing.T) {
 			}
 			if !slices.Equal(findings[0].Impact, test.want) {
 				t.Errorf("impact =\n%q\nwant\n%q", findings[0].Impact, test.want)
+			}
+		})
+	}
+}
+
+func TestCompareRatesPathToNewDataServiceLower(t *testing.T) {
+	web := graph.Service{Name: "web", Networks: []string{"app"}, Bindings: []graph.Binding{{Published: "8080", Target: 80}}}
+	db := graph.Service{Name: "db", Image: "postgres:16", Networks: []string{"app"}}
+	elsewhere := db
+	elsewhere.Networks = []string{"separate"}
+	for name, test := range map[string]struct {
+		base []graph.Service
+		want string
+	}{
+		"existing data service": {[]graph.Service{web, elsewhere}, "high"},
+		"new data service":      {[]graph.Service{web}, "medium"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			findings := Compare(normalizedRevision(test.base...), normalizedRevision(web, db)).Findings
+			if len(findings) != 1 || findings[0].Severity != test.want {
+				t.Fatalf("findings = %#v, want one with severity %s", findings, test.want)
 			}
 		})
 	}
