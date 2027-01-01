@@ -87,6 +87,12 @@ func RenderMarkdown(writer io.Writer, value Report) error {
 			fmt.Fprintf(&output, "- Evidence: `%s`\n", inlineCode(finding.Evidence))
 			fmt.Fprintf(&output, "- Base: %s\n", singleLine(finding.Base))
 			fmt.Fprintf(&output, "- Head: %s\n", singleLine(finding.Head))
+			if len(finding.Impact) > 0 {
+				fmt.Fprint(&output, "\n### Impact\n\n")
+				for _, impact := range finding.Impact {
+					fmt.Fprintf(&output, "- %s\n", singleLine(impact))
+				}
+			}
 			fmt.Fprintln(&output, "\n### Remediation")
 			fmt.Fprintf(&output, "\n%s\n", singleLine(finding.Remediation))
 		}
@@ -103,6 +109,11 @@ func normalizedReport(value Report) Report {
 	value.Findings = SortFindings(value.Findings)
 	if value.Findings == nil {
 		value.Findings = []Finding{}
+	}
+	for index := range value.Findings {
+		if value.Findings[index].Impact == nil {
+			value.Findings[index].Impact = []string{}
+		}
 	}
 	value.Diagnostics = slices.Clone(value.Diagnostics)
 	slices.Sort(value.Diagnostics)

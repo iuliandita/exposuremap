@@ -3,6 +3,7 @@ package analyze
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/iuliandita/exposuremap/internal/graph"
@@ -11,7 +12,7 @@ import (
 
 const (
 	// RulePackVersion identifies the deterministic Compose boundary rules.
-	RulePackVersion = "compose-v4"
+	RulePackVersion = "compose-v5"
 
 	ruleNewHostPort   = "EM-COMPOSE-001"
 	ruleBindWidened   = "EM-COMPOSE-002"
@@ -37,7 +38,7 @@ func Compare(base, head graph.Revision) Analysis {
 	findings := make([]report.Finding, 0)
 	for _, headService := range head.Services {
 		baseService := baseServices[headService.Name]
-		findings = append(findings, compareBindings(baseService, headService, baseExposures, headExposures)...)
+		findings = append(findings, compareBindings(head, baseService, headService, baseExposures, headExposures)...)
 		if headService.HostNetwork && !baseService.HostNetwork {
 			findings = append(findings, report.Finding{
 				RuleID:      ruleHostNetwork,
@@ -45,9 +46,10 @@ func Compare(base, head graph.Revision) Analysis {
 				Severity:    "high",
 				Confidence:  "high",
 				Service:     headService.Name,
-				Evidence:    "network_mode: <none> -> host",
+				Evidence:    "network_mode: host added",
 				Base:        "service did not use the host network namespace",
 				Head:        "service uses the host network namespace",
+				Impact:      slices.Concat(entryImpact(headService), hostLoopbackImpact(head, headService), hostControlImpact(headService)),
 				Remediation: "Use an isolated Compose network and publish only required ports.",
 			})
 		}
@@ -63,6 +65,7 @@ func Compare(base, head graph.Revision) Analysis {
 }
 
 func compareBindings(
+	revision graph.Revision,
 	base, head graph.Service,
 	baseExposures, headExposures map[string]struct{},
 ) []report.Finding {
@@ -98,6 +101,7 @@ func compareBindings(
 				Evidence:    bindingLabel(binding),
 				Base:        "binding absent",
 				Head:        bindingLabel(binding),
+				Impact:      slices.Concat(bindingImpact(binding), peerImpact(revision, head), hostControlImpact(head)),
 				Remediation: "Remove the binding or restrict it to the narrowest required host address.",
 			})
 			continue
@@ -125,6 +129,7 @@ func compareBindings(
 				Evidence:    bindingLabel(baseBinding) + " -> " + bindingLabel(binding),
 				Base:        bindingLabel(baseBinding),
 				Head:        bindingLabel(binding),
+				Impact:      slices.Concat(bindingImpact(binding), peerImpact(revision, head), hostControlImpact(head)),
 				Remediation: "Restore a loopback host address unless non-local access is intentional.",
 			})
 			break
@@ -178,6 +183,7 @@ func compareSensitiveCapabilities(base, head graph.Service) []report.Finding {
 			Evidence:    "privileged: false -> true",
 			Base:        "privileged mode disabled",
 			Head:        "privileged mode enabled",
+			Impact:      slices.Concat(privilegedImpact(), entryImpact(head)),
 			Remediation: "Remove privileged mode and grant only the specific capabilities required.",
 		})
 	}
@@ -193,7 +199,7 @@ func compareSensitiveCapabilities(base, head graph.Service) []report.Finding {
 			continue
 		}
 		severity := "medium"
-		if mount.Source == "/" || strings.HasSuffix(mount.Source, "/docker.sock") {
+		if highRiskMount(mount) {
 			severity = "high"
 		}
 		label := fmt.Sprintf("mount %s -> %s", mount.Source, mount.Target)
@@ -206,6 +212,7 @@ func compareSensitiveCapabilities(base, head graph.Service) []report.Finding {
 			Evidence:    label,
 			Base:        "mount absent",
 			Head:        label,
+			Impact:      slices.Concat(mountImpact(mount), entryImpact(head)),
 			Remediation: "Remove the host bind or expose the smallest read-only path required.",
 		})
 	}

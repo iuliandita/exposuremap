@@ -76,15 +76,23 @@ func compareDataServicePaths(base, head graph.Revision) []report.Finding {
 				continue
 			}
 			evidence := source.Name + " -> " + networks[0] + " -> " + target.Name + " (" + image + ")"
+			severity := "high"
+			if loopbackOnlyEntry(source) {
+				severity = "medium"
+			}
 			findings = append(findings, report.Finding{
-				RuleID:      ruleDataService,
-				Title:       "Host-exposed service gained a data-service path",
-				Severity:    "high",
-				Confidence:  "medium",
-				Service:     source.Name,
-				Evidence:    evidence,
-				Base:        "data-service path absent",
-				Head:        evidence,
+				RuleID:     ruleDataService,
+				Title:      "Host-exposed service gained a data-service path",
+				Severity:   severity,
+				Confidence: "medium",
+				Service:    source.Name,
+				Evidence:   evidence,
+				Base:       "data-service path absent",
+				Head:       evidence,
+				Impact: slices.Concat(
+					[]string{"`" + target.Name + "` has no host port. `" + source.Name + "` is now a way to reach it from outside its networks."},
+					entryImpact(source), peerImpact(head, source), hostControlImpact(source),
+				),
 				Remediation: "Isolate the data service on a network the exposed service does not join, or document why the path is required.",
 			})
 		}

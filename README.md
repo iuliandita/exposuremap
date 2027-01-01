@@ -39,7 +39,9 @@ The five deterministic warning rules are:
 - `EM-COMPOSE-004`: a host-exposed service becomes privileged or gains a sensitive bind mount.
 - `EM-COMPOSE-005`: a host-exposed service gains a new shared-network path to an internal service whose exact image basename is on the conservative data-service allowlist.
 
-Rule 005 is a medium-confidence warning based only on exact image basenames. It does not claim Internet accessibility, exploitability, missing authentication, or a vulnerability in the target image.
+Each finding has an `impact` list that says what the change means: who can connect, which services the changed service can reach, and whether a compromise extends to the host. These statements come only from the head revision, so they do not account for firewalls, authentication, or anything else outside the files.
+
+Rule 005 has high severity, or medium when the exposed service can only be reached from the host itself. It is a medium-confidence warning based only on exact image basenames. It does not claim Internet accessibility, exploitability, missing authentication, or a vulnerability in the target image.
 
 Run a comparison as JSON:
 
