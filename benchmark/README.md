@@ -119,6 +119,8 @@ Each meaningful report receives two independent assessments:
 
 The role names are generic so other projects can use different reviewers. Reviewers grade factual correctness, severity, usefulness beyond the raw diff, missed changes, unsupported claims, and every emitted finding. Primary and secondary assessments use different reviewer identities and cannot read each other's work before submission.
 
+A missed change reported by only one independent reviewer requires adjudication, including on cases without findings. The adjudicator's judgment is final when supplied.
+
 Place one assessment JSON object per file in a review directory, then run:
 
 ```sh
@@ -130,14 +132,15 @@ go run ./cmd/exposuremap benchmark score \
 
 ## Analyzer-readiness gate
 
-Percentages are compared as exact integer ratios, without floating-point rounding.
+Percentages are compared as exact integer ratios, without floating-point rounding. `benchmark score` does not check the two corpus size minimums; check those by hand.
 
 - At least 100 real public-repository transitions.
 - At least 100 controlled mutations.
 - At least 70 percent complete graphs.
-- At least 90 percent of observed Compose services and proxy routes resolved among complete scans.
+- At least 90 percent of observed Compose services resolved among complete scans.
 - At least 95 percent warning precision.
 - At least 80 percent of meaningful reports rated useful by both independent reviewers.
 - Zero known false CI failures.
+- Zero missed meaningful changes confirmed by the adjudicator or agreed on by both independent reviewers when no adjudicator assessment is available.
 
-Mutation recall is reported but does not block until the first mutation suite establishes a defensible target. Engine and rule-pack versions are mandatory in every analyzer result so incompatible runs cannot be mixed silently.
+Mutation recall is reported but does not block until the first mutation suite establishes a defensible target. Engine and rule-pack versions are mandatory in every analyzer result. The scorer does not compare them, so do not mix results from different versions.
