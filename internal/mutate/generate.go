@@ -170,22 +170,27 @@ func mutateDocument(content []byte, serviceName, ruleID string, ordinal int) ([]
 	if err != nil {
 		return nil, nil, err
 	}
-	networkName := ""
-	if ruleID == "EM-COMPOSE-005" {
-		baseNetworks, err := documentMapping(&base, "networks", true)
-		if err != nil {
-			return nil, nil, err
-		}
-		headNetworks, err := documentMapping(&head, "networks", true)
-		if err != nil {
-			return nil, nil, err
-		}
-		networkName = collisionFreeMappingName(baseNetworks, headNetworks, serviceName+"_network")
-		appendMapping(baseNetworks, scalar(networkName), mapping())
-		appendMapping(headNetworks, scalar(networkName), mapping())
+	baseNetworks, err := documentMapping(&base, "networks", true)
+	if err != nil {
+		return nil, nil, err
+	}
+	headNetworks, err := documentMapping(&head, "networks", true)
+	if err != nil {
+		return nil, nil, err
+	}
+	addNetwork := func(suffix string) string {
+		name := collisionFreeMappingName(baseNetworks, headNetworks, serviceName+suffix)
+		appendMapping(baseNetworks, scalar(name), mapping())
+		appendMapping(headNetworks, scalar(name), mapping())
+		return name
+	}
+	networkName := addNetwork("_network")
+	edgeNetworkName := ""
+	if ruleID == "EM-COMPOSE-003" || ruleID == "EM-COMPOSE-005" {
+		edgeNetworkName = addNetwork("_edge")
 	}
 	port := 41000 + ordinal
-	services, err := mutationServices(ruleID, port, ordinal, networkName)
+	services, err := mutationServices(ruleID, port, ordinal, networkName, edgeNetworkName)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -205,52 +210,50 @@ func mutateDocument(content []byte, serviceName, ruleID string, ordinal int) ([]
 	return baseBytes, headBytes, nil
 }
 
-func mutationServices(ruleID string, port, ordinal int, networkName string) ([]serviceMutation, error) {
+// mutationServices changes one boundary of one service per rule. The unchanged
+// neighbors give that service the surroundings a real deployment would have.
+func mutationServices(ruleID string, port, ordinal int, networkName, edgeNetworkName string) ([]serviceMutation, error) {
 	image := field("image", scalar("scratch"))
-	loopbackPort := fmt.Sprintf("127.0.0.1:%d:8080", port)
-	wildcardPort := fmt.Sprintf("0.0.0.0:%d:8080", port)
+	network := field("networks", sequence(scalar(networkName)))
+	loopbackPort := field("ports", sequence(scalar(fmt.Sprintf("127.0.0.1:%d:8080", port))))
+	wildcardPort := field("ports", sequence(scalar(fmt.Sprintf("0.0.0.0:%d:8080", port))))
+	service := func(fields ...[]*yaml.Node) *yaml.Node {
+		return mapping(slices.Concat(fields...)...)
+	}
+	neighbor := func(suffix string, fields ...[]*yaml.Node) serviceMutation {
+		return serviceMutation{suffix: suffix, base: service(fields...), head: service(fields...)}
+	}
 	switch ruleID {
 	case "EM-COMPOSE-001":
-		baseFields := append(slices.Clone(image), field("network_mode", scalar("none"))...)
-		headFields := append(slices.Clone(baseFields), field("ports", sequence(scalar(wildcardPort)))...)
-		return []serviceMutation{{
-			base: mapping(baseFields...),
-			head: mapping(headFields...),
-		}}, nil
-	case "EM-COMPOSE-002":
-		return []serviceMutation{{
-			base: mapping(append(slices.Clone(image), field("ports", sequence(scalar(loopbackPort)))...)...),
-			head: mapping(append(slices.Clone(image), field("ports", sequence(scalar(wildcardPort)))...)...),
-		}}, nil
-	case "EM-COMPOSE-003":
-		baseFields := append(slices.Clone(image), field("network_mode", scalar("none"))...)
-		return []serviceMutation{{
-			base: mapping(baseFields...),
-			head: mapping(append(slices.Clone(image), field("network_mode", scalar("host"))...)...),
-		}}, nil
-	case "EM-COMPOSE-004":
-		baseFields := append(slices.Clone(image), field("ports", sequence(scalar(loopbackPort)))...)
-		headFields := slices.Clone(baseFields)
-		if ordinal%2 == 1 {
-			headFields = append(headFields, field("privileged", boolean(true))...)
-		} else {
-			headFields = append(headFields, field(
-				"volumes",
-				sequence(scalar("/var/run/docker.sock:/var/run/docker.sock:ro")),
-			)...)
-		}
-		return []serviceMutation{{base: mapping(baseFields...), head: mapping(headFields...)}}, nil
-	case "EM-COMPOSE-005":
-		sourceFields := append(slices.Clone(image), field("ports", sequence(scalar(loopbackPort)))...)
-		baseSourceFields := append(slices.Clone(sourceFields), field("network_mode", scalar("none"))...)
-		headSourceFields := append(slices.Clone(sourceFields), field("networks", sequence(scalar(networkName)))...)
-		targetFields := append(
-			field("image", scalar("postgres:16-alpine")),
-			field("networks", sequence(scalar(networkName)))...,
-		)
 		return []serviceMutation{
-			{base: mapping(baseSourceFields...), head: mapping(headSourceFields...)},
-			{suffix: "_target", base: mapping(targetFields...), head: mapping(slices.Clone(targetFields)...)},
+			{base: service(image, network), head: service(image, network, wildcardPort)},
+			neighbor("_peer", image, network),
+		}, nil
+	case "EM-COMPOSE-002":
+		return []serviceMutation{
+			{base: service(image, network, loopbackPort), head: service(image, network, wildcardPort)},
+			neighbor("_peer", image, network),
+		}, nil
+	case "EM-COMPOSE-003":
+		return []serviceMutation{
+			{base: service(image, network), head: service(image, field("network_mode", scalar("host")))},
+			neighbor("_local", image, field("networks", sequence(scalar(edgeNetworkName))), loopbackPort),
+		}, nil
+	case "EM-COMPOSE-004":
+		gained := field("privileged", boolean(true))
+		if ordinal%2 == 0 {
+			gained = field("volumes", sequence(scalar("/var/run/docker.sock:/var/run/docker.sock:ro")))
+		}
+		return []serviceMutation{
+			{base: service(image, network, loopbackPort), head: service(image, network, loopbackPort, gained)},
+			neighbor("_peer", image, network),
+		}, nil
+	case "EM-COMPOSE-005":
+		edge := field("networks", sequence(scalar(edgeNetworkName)))
+		both := field("networks", sequence(scalar(edgeNetworkName), scalar(networkName)))
+		return []serviceMutation{
+			{base: service(image, loopbackPort, edge), head: service(image, loopbackPort, both)},
+			neighbor("_target", field("image", scalar("postgres:16-alpine")), network),
 		}, nil
 	default:
 		return nil, fmt.Errorf("unsupported mutation rule %s", ruleID)

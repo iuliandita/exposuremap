@@ -8,7 +8,7 @@ import (
 
 const (
 	// SchemaVersion is the public report schema emitted by this prototype.
-	SchemaVersion = 2
+	SchemaVersion = 3
 	// AnalyzerVersion remains explicit so benchmark runs cannot mix engines silently.
 	AnalyzerVersion = "dev"
 )
@@ -43,16 +43,26 @@ type Report struct {
 type ChangeKind string
 
 const (
+	// Path changes: the shared network itself appeared or disappeared.
 	ChangePeerPathAdded   ChangeKind = "peer-path-added"
 	ChangePeerPathRemoved ChangeKind = "peer-path-removed"
+	// Path changes: the shared network stayed and the source gained or lost host exposure.
+	ChangePeerPathExposed   ChangeKind = "peer-path-exposed"
+	ChangePeerPathUnexposed ChangeKind = "peer-path-unexposed"
+
+	ChangeHostPortAdded      ChangeKind = "host-port-added"
+	ChangeHostPortRemoved    ChangeKind = "host-port-removed"
+	ChangeHostNetworkAdded   ChangeKind = "host-network-added"
+	ChangeHostNetworkRemoved ChangeKind = "host-network-removed"
 )
 
-// Change describes one informational difference between revisions.
+// Change describes one informational difference between revisions. Network and
+// Target are set for path changes only.
 type Change struct {
 	Kind    ChangeKind `json:"kind"`
 	Source  string     `json:"source"`
-	Network string     `json:"network"`
-	Target  string     `json:"target"`
+	Network string     `json:"network,omitempty"`
+	Target  string     `json:"target,omitempty"`
 	Base    string     `json:"base"`
 	Head    string     `json:"head"`
 }
@@ -98,7 +108,13 @@ func SortChanges(changes []Change) []Change {
 		if value := cmp.Compare(left.Target, right.Target); value != 0 {
 			return value
 		}
-		return cmp.Compare(left.Network, right.Network)
+		if value := cmp.Compare(left.Network, right.Network); value != 0 {
+			return value
+		}
+		if value := cmp.Compare(left.Base, right.Base); value != 0 {
+			return value
+		}
+		return cmp.Compare(left.Head, right.Head)
 	})
 	return result
 }

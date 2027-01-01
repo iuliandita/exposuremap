@@ -64,7 +64,7 @@ func TestRunDiffRendersPeerPathJSON(t *testing.T) {
 	if err := json.Unmarshal(stdout.Bytes(), &document); err != nil {
 		t.Fatalf("json.Unmarshal() error = %v; stdout = %q", err, stdout.String())
 	}
-	if document.SchemaVersion != 2 || document.Status != report.StatusWarn || !document.Complete {
+	if document.SchemaVersion != 3 || document.Status != report.StatusWarn || !document.Complete {
 		t.Fatalf("report contract = %#v", document)
 	}
 	if len(document.Changes) != 1 || document.Changes[0].Kind != report.ChangePeerPathAdded {

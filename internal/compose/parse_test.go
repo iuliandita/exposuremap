@@ -82,6 +82,19 @@ func TestParseFileRejectsNonRegularAndOversizedInputs(t *testing.T) {
 	assertIncomplete(t, err)
 }
 
+func TestParseFileIgnoresPortsWithoutANetwork(t *testing.T) {
+	path := writeCompose(t, t.TempDir(), "compose.yaml",
+		"services:\n  web:\n    image: nginx\n    network_mode: none\n    ports: [\"8080:80\"]\n")
+	revision, err := composeparser.ParseFile(context.Background(), path)
+	if err != nil {
+		t.Fatalf("ParseFile() error = %v", err)
+	}
+	service := revision.Services[0]
+	if len(service.Bindings) != 0 || service.Reachability == graph.ReachabilityHostExposed {
+		t.Fatalf("service = %#v, want no published ports", service)
+	}
+}
+
 func TestParseFileRejectsContainersOutsideServices(t *testing.T) {
 	tests := map[string]struct {
 		contents string

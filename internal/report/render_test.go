@@ -27,7 +27,7 @@ func TestRenderJSONIsDeterministicAndSortsFindings(t *testing.T) {
 	if first != second {
 		t.Fatalf("JSON differs between runs:\nfirst: %s\nsecond: %s", first, second)
 	}
-	if !strings.Contains(first, `"schema_version": 2`) {
+	if !strings.Contains(first, `"schema_version": 3`) {
 		t.Fatalf("schema 2 missing from %s", first)
 	}
 	if strings.Index(first, `"peer-path-added"`) > strings.Index(first, `"peer-path-removed"`) {
@@ -138,7 +138,7 @@ func TestCompleteReportWithNoFindingsRemainsWarningOnly(t *testing.T) {
 
 	for _, want := range []string{
 		"Status: `warn`",
-		"No observed peer-path changes.",
+		"No observed host-port or peer-path changes.",
 		"No warning-level boundary widening was detected within observed inputs.",
 	} {
 		if !strings.Contains(output, want) {

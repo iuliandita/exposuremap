@@ -105,7 +105,12 @@ func parseProjectDetails(
 			Privileged:  service.Privileged,
 			HostNetwork: service.NetworkMode == "host",
 		}
-		for _, port := range service.Ports {
+		ports := service.Ports
+		if service.NetworkMode == "none" {
+			// Docker publishes nothing for a container without a network.
+			ports = nil
+		}
+		for _, port := range ports {
 			published := port.Published
 			if expression, exists := symbolicPorts[published]; exists {
 				published = expression
