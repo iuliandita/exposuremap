@@ -9,7 +9,7 @@ import (
 
 func TestCompareExplainsFindingImpact(t *testing.T) {
 	const (
-		anyAddress   = "The port is open on every host address: any machine with a route to the host can connect, unless a firewall outside this file blocks it."
+		anyAddress   = "The port is bound on all host interfaces. Other machines may be able to connect, depending on routing and firewalls that this file does not show."
 		loopbackOnly = "Only processes on the host and containers on the host network can connect to its published port."
 		dockerAPI    = "Access to the Docker API allows starting a container that mounts the whole host filesystem. A compromise of this service normally means root on the host. A read-only mount does not restrict API requests."
 	)
@@ -112,5 +112,31 @@ func TestPeerImpactLimitsTheList(t *testing.T) {
 	want := "If `web` is compromised, it can connect to 7 services on shared networks: `a` (no host port), `b` (no host port), `c` (no host port), `d` (no host port), `e` (no host port) and 2 more."
 	if got := peerImpact(head, web); !slices.Equal(got, []string{want}) {
 		t.Fatalf("peerImpact() = %q", got)
+	}
+}
+
+func TestBindingImpactNamesTheBoundAddresses(t *testing.T) {
+	const others = " Other machines may be able to connect, depending on routing and firewalls that this file does not show."
+	tests := map[string]struct {
+		hosts []string
+		want  string
+	}{
+		"unspecified":       {[]string{""}, "The port is bound on all host interfaces." + others},
+		"IPv4 wildcard":     {[]string{"0.0.0.0"}, "The port is bound on all IPv4 addresses of the host." + others},
+		"IPv6 wildcard":     {[]string{"::"}, "The port is bound on all IPv6 addresses of the host." + others},
+		"both wildcards":    {[]string{"0.0.0.0", "::"}, "The port is bound on all host interfaces." + others},
+		"one address":       {[]string{"192.0.2.1"}, "The port is bound on a specific host address." + others},
+		"loopback and IPv4": {[]string{"127.0.0.1", "0.0.0.0"}, "The port is bound on all IPv4 addresses of the host." + others},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			bindings := make([]graph.Binding, 0, len(test.hosts))
+			for _, host := range test.hosts {
+				bindings = append(bindings, graph.Binding{HostIP: host, Published: "80", Target: 80})
+			}
+			if got := bindingImpact(bindings...); !slices.Equal(got, []string{test.want}) {
+				t.Fatalf("bindingImpact() = %q, want %q", got, test.want)
+			}
+		})
 	}
 }

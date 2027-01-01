@@ -17,24 +17,39 @@ const maxListedServices = 5
 // no values from the files other than service names.
 
 func bindingImpact(bindings ...graph.Binding) []string {
-	scopes := make(map[string]bool)
+	var ipv4, ipv6, address, loopback bool
 	for _, binding := range bindings {
-		scope := hostScope(binding.HostIP)
-		if strings.HasPrefix(scope, "address:") {
-			scope = "address"
+		switch {
+		case binding.HostIP == "":
+			ipv4, ipv6 = true, true
+		case graph.IsWildcardHost(binding.HostIP):
+			if strings.Contains(binding.HostIP, ":") {
+				ipv6 = true
+			} else {
+				ipv4 = true
+			}
+		case graph.IsLoopbackHost(binding.HostIP):
+			loopback = true
+		default:
+			address = true
 		}
-		scopes[scope] = true
 	}
+	scope := ""
 	switch {
-	case scopes["wildcard"]:
-		return []string{"The port is open on every host address: any machine with a route to the host can connect, unless a firewall outside this file blocks it."}
-	case scopes["address"]:
-		return []string{"Any machine with a route to the bound host address can connect, unless a firewall outside this file blocks it."}
-	case scopes["loopback"]:
+	case ipv4 && ipv6:
+		scope = "all host interfaces"
+	case ipv4:
+		scope = "all IPv4 addresses of the host"
+	case ipv6:
+		scope = "all IPv6 addresses of the host"
+	case address:
+		scope = "a specific host address"
+	case loopback:
 		return []string{"Only processes on the host and containers on the host network can connect to its published port."}
 	default:
 		return nil
 	}
+	return []string{"The port is bound on " + scope + ". Other machines may be able to connect, depending on routing and firewalls that this file does not show."}
 }
 
 func entryImpact(service graph.Service) []string {
