@@ -82,7 +82,7 @@ func publishedEntryPoint(configured configuredEntryPoint) string {
 		return subject + " listens directly on the host"
 	}
 	var published []string
-	for _, binding := range configured.source.Bindings {
+	for _, binding := range entryBindings(configured.source) {
 		if binding.Protocol == configured.entry.Protocol && portText(binding.Target) == configured.entry.Port {
 			published = append(published, "`"+plainCode(bindingLabel(binding))+"`")
 		}

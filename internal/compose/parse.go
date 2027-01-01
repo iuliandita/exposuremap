@@ -110,10 +110,12 @@ func parseProjectDetails(
 		if traefik.IsProxyImage(service.Image) {
 			normalized.EntryPoints = traefik.EntryPoints(serviceCommand(model, serviceName, service.Command, lookup))
 		}
-		if !supportedNetworkMode(service.NetworkMode) {
+		owner, field := networkOwner(project, service)
+		if field != "" {
 			return graph.Revision{}, nil, nil, incomplete(
-				"unsupported Compose construct: services.%s.network_mode", serviceName)
+				"unsupported Compose construct: services.%s.%s", serviceName, field)
 		}
+		normalized.NetworkOwner = owner
 		ports := service.Ports
 		if !publishesPorts(project, service) {
 			ports = nil
@@ -149,14 +151,31 @@ func parseProjectDetails(
 	return revision, project, skippedBuilds, nil
 }
 
-// supportedNetworkMode rejects modes that join a network namespace the graph
-// does not model, such as the one of another service or container.
-func supportedNetworkMode(mode string) bool {
-	switch mode {
-	case "", "default", "bridge", "host", "none":
-		return true
-	default:
-		return false
+// networkOwner follows network_mode to the service that owns the network, or
+// returns "" when the service has its own. It names the field that makes the
+// network unknown: a mode outside the project, a loop, or ports that Docker
+// refuses on a joined network.
+func networkOwner(project *types.Project, service types.ServiceConfig) (owner, unsupported string) {
+	visited := make(map[string]bool)
+	for current := service; ; {
+		name, joined := strings.CutPrefix(current.NetworkMode, types.ServicePrefix)
+		if !joined {
+			switch current.NetworkMode {
+			case "", "default", "bridge", "host", "none":
+			default:
+				return "", "network_mode"
+			}
+			if owner != "" && len(service.Ports) > 0 {
+				return "", "ports"
+			}
+			return owner, ""
+		}
+		next, exists := project.Services[name]
+		if !exists || visited[name] {
+			return "", "network_mode"
+		}
+		visited[name] = true
+		owner, current = name, next
 	}
 }
 

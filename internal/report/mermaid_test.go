@@ -35,6 +35,10 @@ func TestRenderMermaid(t *testing.T) {
 			value: report.Complete([]report.Change{{Kind: report.ChangeHostPortChanged, Source: "web", Base: "*:80->80/tcp", Head: "*:81->80/tcp"}}, nil),
 			want:  "flowchart LR\n  host((\"host\"))\n  s1[\"web\"]\n  host -->|\"now *:81-#62;80/tcp\"| s1\n",
 		},
+		"shared network": {
+			value: report.Complete([]report.Change{{Kind: report.ChangeSharedNetwork, Source: "app", Head: "the network of vpn"}}, nil),
+			want:  "flowchart LR\n  s1[\"app\"]\n  s1 -->|\"now the network of vpn\"| s1\n",
+		},
 		"proxy route": {
 			value: report.Complete([]report.Change{{Kind: report.ChangeProxyRouteRemoved, Source: "web", Base: "http/web: Host(`a`)"}}, nil),
 			want:  "flowchart LR\n  proxy((\"proxy\"))\n  s1[\"web\"]\n  proxy -.->|\"- http/web: Host(#96;a#96;)\"| s1\n",

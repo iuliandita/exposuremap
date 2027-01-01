@@ -56,6 +56,9 @@ const (
 	ChangeHostNetworkAdded   ChangeKind = "host-network-added"
 	ChangeHostNetworkRemoved ChangeKind = "host-network-removed"
 
+	// The service started or stopped using the network of another service.
+	ChangeSharedNetwork ChangeKind = "shared-network-changed"
+
 	ChangeProxyRouteAdded   ChangeKind = "proxy-route-added"
 	ChangeProxyRouteChanged ChangeKind = "proxy-route-changed"
 	ChangeProxyRouteRemoved ChangeKind = "proxy-route-removed"

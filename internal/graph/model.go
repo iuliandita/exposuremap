@@ -25,17 +25,22 @@ type Revision struct {
 
 // Service contains the boundary-relevant facts observed for one service.
 type Service struct {
-	Name         string       `json:"name"`
-	Image        string       `json:"image,omitempty"`
-	BaseImage    string       `json:"base_image,omitempty"`
-	Bindings     []Binding    `json:"bindings,omitempty"`
-	Networks     []string     `json:"networks,omitempty"`
-	Mounts       []Mount      `json:"mounts,omitempty"`
-	Privileged   bool         `json:"privileged,omitempty"`
-	HostNetwork  bool         `json:"host_network,omitempty"`
-	Routes       []Route      `json:"routes,omitempty"`
-	EntryPoints  []EntryPoint `json:"entry_points,omitempty"`
-	Reachability Reachability `json:"reachability"`
+	Name        string    `json:"name"`
+	Image       string    `json:"image,omitempty"`
+	BaseImage   string    `json:"base_image,omitempty"`
+	Bindings    []Binding `json:"bindings,omitempty"`
+	Networks    []string  `json:"networks,omitempty"`
+	Mounts      []Mount   `json:"mounts,omitempty"`
+	Privileged  bool      `json:"privileged,omitempty"`
+	HostNetwork bool      `json:"host_network,omitempty"`
+	// NetworkOwner is the service whose network this one uses instead of its own.
+	NetworkOwner string `json:"network_owner,omitempty"`
+	// SharedBindings are the host ports of the owner. They lead to whichever
+	// service on the shared network listens on the container port.
+	SharedBindings []Binding    `json:"shared_bindings,omitempty"`
+	Routes         []Route      `json:"routes,omitempty"`
+	EntryPoints    []EntryPoint `json:"entry_points,omitempty"`
+	Reachability   Reachability `json:"reachability"`
 }
 
 // Binding is one published host-to-container port mapping.
@@ -81,16 +86,17 @@ func Normalize(revision Revision) Revision {
 	}
 	for _, service := range revision.Services {
 		normalized := Service{
-			Name:        service.Name,
-			Image:       service.Image,
-			BaseImage:   service.BaseImage,
-			Bindings:    slices.Clone(service.Bindings),
-			Networks:    sortedUnique(service.Networks),
-			Mounts:      slices.Clone(service.Mounts),
-			Privileged:  service.Privileged,
-			HostNetwork: service.HostNetwork,
-			Routes:      slices.Clone(service.Routes),
-			EntryPoints: slices.Clone(service.EntryPoints),
+			Name:         service.Name,
+			Image:        service.Image,
+			BaseImage:    service.BaseImage,
+			Bindings:     slices.Clone(service.Bindings),
+			Networks:     sortedUnique(service.Networks),
+			Mounts:       slices.Clone(service.Mounts),
+			Privileged:   service.Privileged,
+			HostNetwork:  service.HostNetwork,
+			NetworkOwner: service.NetworkOwner,
+			Routes:       slices.Clone(service.Routes),
+			EntryPoints:  slices.Clone(service.EntryPoints),
 		}
 		for index := range normalized.Bindings {
 			normalized.Bindings[index].Protocol = strings.ToLower(normalized.Bindings[index].Protocol)
@@ -111,7 +117,34 @@ func Normalize(revision Revision) Revision {
 	slices.SortFunc(result.Services, func(left, right Service) int {
 		return cmp.Compare(left.Name, right.Name)
 	})
+	shareNetworks(&result)
 	return result
+}
+
+// shareNetworks gives every service that joins another network the facts of
+// its owner. An unknown or joined owner makes the revision incomplete.
+func shareNetworks(revision *Revision) {
+	owners := make(map[string]Service, len(revision.Services))
+	for _, service := range revision.Services {
+		if service.NetworkOwner == "" {
+			owners[service.Name] = service
+		}
+	}
+	for index := range revision.Services {
+		service := &revision.Services[index]
+		if service.NetworkOwner == "" {
+			continue
+		}
+		owner, exists := owners[service.NetworkOwner]
+		if !exists {
+			revision.Complete = false
+			continue
+		}
+		service.Networks = slices.Clone(owner.Networks)
+		service.HostNetwork = owner.HostNetwork
+		service.SharedBindings = slices.Clone(owner.Bindings)
+		service.Reachability = owner.Reachability
+	}
 }
 
 // IsWildcardHost reports whether a binding observes an unspecified host address.

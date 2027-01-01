@@ -56,13 +56,25 @@ func entryImpact(service graph.Service) []string {
 	if service.HostNetwork {
 		return []string{"Every port its processes open is open on the host itself, with or without a `ports` entry."}
 	}
+	if service.NetworkOwner != "" {
+		owner := "`" + service.NetworkOwner + "`"
+		return append([]string{
+			"`" + service.Name + "` uses the network of " + owner + ", so a port that " + owner + " publishes leads to it only if it listens on that container port.",
+		}, bindingImpact(service.SharedBindings...)...)
+	}
 	return bindingImpact(service.Bindings...)
+}
+
+// entryBindings returns the host ports that can lead to the service.
+func entryBindings(service graph.Service) []graph.Binding {
+	return slices.Concat(service.Bindings, service.SharedBindings)
 }
 
 // loopbackOnlyEntry reports whether the host itself is the only way in.
 func loopbackOnlyEntry(service graph.Service) bool {
-	return !service.HostNetwork && len(service.Bindings) > 0 &&
-		!slices.ContainsFunc(service.Bindings, func(binding graph.Binding) bool {
+	bindings := entryBindings(service)
+	return !service.HostNetwork && len(bindings) > 0 &&
+		!slices.ContainsFunc(bindings, func(binding graph.Binding) bool {
 			return !graph.IsLoopbackHost(binding.HostIP)
 		})
 }
@@ -103,7 +115,7 @@ func peerImpact(head graph.Revision, service graph.Service) []string {
 func hostLoopbackImpact(head graph.Revision, service graph.Service) []string {
 	names := make([]string, 0)
 	for _, other := range head.Services {
-		if other.Name != service.Name && loopbackOnlyEntry(other) {
+		if other.Name != service.Name && other.NetworkOwner == "" && loopbackOnlyEntry(other) {
 			names = append(names, "`"+other.Name+"`")
 		}
 	}
