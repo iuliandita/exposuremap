@@ -27,10 +27,11 @@ It lists these informational changes:
 - `host-port-added` and `host-port-removed`: a service started or stopped publishing an exact host binding. A narrowed or renumbered port is one of each.
 - `host-network-added` and `host-network-removed`: a service joined or left the host network.
 - `proxy-route-added`, `proxy-route-changed`, and `proxy-route-removed`: a route that a service declares in its Traefik labels, with its rule, entrypoints, and middlewares. A route that loses a middleware is a change, and so is one router replaced by another on the same service.
+- `proxy-entrypoint-added`, `proxy-entrypoint-changed`, and `proxy-entrypoint-removed`: a listener that a Traefik service configures with command flags, with its port, TLS, and redirect.
 - `peer-path-added` and `peer-path-removed`: a host-exposed service gained or lost a shared network with a distinct peer.
 - `peer-path-exposed` and `peer-path-unexposed`: the shared network stayed, but the source became host-exposed or stopped being host-exposed.
 
-Proxy routes come only from container and `deploy` labels, for Traefik version 1 to 3. A listed route does not mean that a proxy serves it. Each route change has a `note` that says what it means for the service and which peers the service can reach. Routes from Traefik configuration files, containers exposed without labels, middleware definitions, and version 1 authentication labels are not read. Variables without a value stay as written.
+Proxy routes come only from container and `deploy` labels, and entrypoints only from the command of a service that uses the `traefik` image, for Traefik version 1 to 3. A listed route does not mean that a proxy serves it. Each route change has a `note` that says what it means for the service and which peers the service can reach. Routes from Traefik configuration files, containers exposed without labels, middleware definitions, and version 1 authentication labels are not read. Variables without a value stay as written.
 
 Changes have no severity, confidence, or remediation. They never affect the exit code or warning scorer. Ports that Docker does not publish are ignored: those of a service with `network_mode: none` or `host`, or with only `internal: true` networks.
 

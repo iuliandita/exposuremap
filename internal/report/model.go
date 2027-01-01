@@ -58,6 +58,10 @@ const (
 	ChangeProxyRouteAdded   ChangeKind = "proxy-route-added"
 	ChangeProxyRouteChanged ChangeKind = "proxy-route-changed"
 	ChangeProxyRouteRemoved ChangeKind = "proxy-route-removed"
+
+	ChangeProxyEntryPointAdded   ChangeKind = "proxy-entrypoint-added"
+	ChangeProxyEntryPointChanged ChangeKind = "proxy-entrypoint-changed"
+	ChangeProxyEntryPointRemoved ChangeKind = "proxy-entrypoint-removed"
 )
 
 // Change describes one informational difference between revisions. Network and

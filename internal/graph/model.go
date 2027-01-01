@@ -34,6 +34,7 @@ type Service struct {
 	Privileged   bool         `json:"privileged,omitempty"`
 	HostNetwork  bool         `json:"host_network,omitempty"`
 	Routes       []Route      `json:"routes,omitempty"`
+	EntryPoints  []EntryPoint `json:"entry_points,omitempty"`
 	Reachability Reachability `json:"reachability"`
 }
 
@@ -52,6 +53,15 @@ type Route struct {
 	Rule        string   `json:"rule"`
 	EntryPoints []string `json:"entry_points,omitempty"`
 	Middlewares []string `json:"middlewares,omitempty"`
+}
+
+// EntryPoint is one listener of a proxy. Port keeps an unresolved variable as written.
+type EntryPoint struct {
+	Name       string `json:"name"`
+	Port       string `json:"port"`
+	Protocol   string `json:"protocol"`
+	TLS        bool   `json:"tls,omitempty"`
+	RedirectTo string `json:"redirect_to,omitempty"`
 }
 
 // Mount is one service mount. Sensitive is derived for bind mounts.
@@ -80,6 +90,7 @@ func Normalize(revision Revision) Revision {
 			Privileged:  service.Privileged,
 			HostNetwork: service.HostNetwork,
 			Routes:      slices.Clone(service.Routes),
+			EntryPoints: slices.Clone(service.EntryPoints),
 		}
 		for index := range normalized.Bindings {
 			normalized.Bindings[index].Protocol = strings.ToLower(normalized.Bindings[index].Protocol)

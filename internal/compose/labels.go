@@ -21,17 +21,11 @@ func serviceLabels(model map[string]any, serviceName string, lookup template.Map
 }
 
 func labelMap(value any, lookup template.Mapping) map[string]string {
-	resolve := func(text string) string {
-		if resolved, ok := substituteResolved(text, lookup); ok {
-			return resolved
-		}
-		return text
-	}
 	labels := make(map[string]string)
 	switch value := value.(type) {
 	case []any:
 		for _, item := range value {
-			key, text, _ := strings.Cut(resolve(fmt.Sprint(item)), "=")
+			key, text, _ := strings.Cut(resolveText(fmt.Sprint(item), lookup), "=")
 			labels[key] = text
 		}
 	case map[string]any:
@@ -39,8 +33,32 @@ func labelMap(value any, lookup template.Mapping) map[string]string {
 			if item == nil {
 				item = ""
 			}
-			labels[key] = resolve(fmt.Sprint(item))
+			labels[key] = resolveText(fmt.Sprint(item), lookup)
 		}
 	}
 	return labels
+}
+
+// serviceCommand returns the command arguments. List items come from the
+// uninterpolated model for the same reason as labels. A command written as one
+// string uses the arguments that the loader split.
+func serviceCommand(model map[string]any, serviceName string, loaded []string, lookup template.Mapping) []string {
+	services, _ := model["services"].(map[string]any)
+	service, _ := services[serviceName].(map[string]any)
+	items, isList := service["command"].([]any)
+	if !isList {
+		return loaded
+	}
+	arguments := make([]string, 0, len(items))
+	for _, item := range items {
+		arguments = append(arguments, resolveText(fmt.Sprint(item), lookup))
+	}
+	return arguments
+}
+
+func resolveText(text string, lookup template.Mapping) string {
+	if resolved, ok := substituteResolved(text, lookup); ok {
+		return resolved
+	}
+	return text
 }

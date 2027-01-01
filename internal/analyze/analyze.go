@@ -4,6 +4,7 @@ package analyze
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/iuliandita/exposuremap/internal/graph"
@@ -60,7 +61,8 @@ func Compare(base, head graph.Revision) Analysis {
 	findings = append(findings, compareDataServicePaths(base, head)...)
 	return Analysis{
 		Changes: report.SortChanges(slices.Concat(
-			compareHostExposure(base, head), compareProxyRoutes(base, head), comparePeerPaths(base, head),
+			compareHostExposure(base, head), compareProxyRoutes(base, head),
+			compareEntryPoints(base, head), comparePeerPaths(base, head),
 		)),
 		Findings: report.SortFindings(findings),
 	}
@@ -259,6 +261,10 @@ func socketKey(binding graph.Binding) string {
 
 func mountKey(mount graph.Mount) string {
 	return fmt.Sprintf("%s|%s|%s", mount.Type, mount.Source, mount.Target)
+}
+
+func portText(port uint32) string {
+	return strconv.FormatUint(uint64(port), 10)
 }
 
 func bindingLabel(binding graph.Binding) string {

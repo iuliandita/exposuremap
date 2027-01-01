@@ -135,6 +135,30 @@ func TestParseFileReadsTraefikRoutes(t *testing.T) {
 	}
 }
 
+func TestParseFileReadsTraefikEntryPoints(t *testing.T) {
+	tests := map[string]struct {
+		image, command string
+		want           []graph.EntryPoint
+	}{
+		"list":              {"traefik:v3", "[\"--entrypoints.web.address=:80\"]", []graph.EntryPoint{{Name: "web", Port: "80", Protocol: "tcp"}}},
+		"string":            {"traefik:v1.7", "--api '--entrypoints=Name:web Address::80'", []graph.EntryPoint{{Name: "web", Port: "80", Protocol: "tcp"}}},
+		"unresolved port":   {"traefik:v3", "[\"--entrypoints.web.address=:${PORT}\"]", []graph.EntryPoint{{Name: "web", Port: "${PORT}", Protocol: "tcp"}}},
+		"not a proxy image": {"nginx", "[\"--entrypoints.web.address=:80\"]", nil},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			path := writeCompose(t, t.TempDir(), "compose.yaml", "services:\n  web:\n    image: "+test.image+"\n    command: "+test.command+"\n")
+			revision, err := composeparser.ParseFile(context.Background(), path)
+			if err != nil {
+				t.Fatalf("ParseFile() error = %v", err)
+			}
+			if got := revision.Services[0].EntryPoints; !slices.Equal(got, test.want) {
+				t.Fatalf("entrypoints = %#v, want %#v", got, test.want)
+			}
+		})
+	}
+}
+
 func TestParseFileRejectsContainersOutsideServices(t *testing.T) {
 	tests := map[string]struct {
 		contents string
