@@ -121,6 +121,7 @@ func ParseProject(ctx context.Context, input ProjectInput) (returnRevision graph
 	if err := applyBuildFacts(ctx, snapshot, details.WorkingDir, skippedBuilds, project, &revision); err != nil {
 		return graph.Revision{}, err
 	}
+	applyCaddyRoutes(ctx, snapshot, details.WorkingDir, project, &revision)
 	return graph.Normalize(revision), nil
 }
 

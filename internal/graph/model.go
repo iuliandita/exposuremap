@@ -21,6 +21,9 @@ const (
 type Revision struct {
 	Complete bool      `json:"complete"`
 	Services []Service `json:"services"`
+	// UnreadProxies are services whose proxy configuration could not be read, so
+	// that the routes behind them are unknown.
+	UnreadProxies []string `json:"unread_proxies,omitempty"`
 }
 
 // Service contains the boundary-relevant facts observed for one service.
@@ -51,9 +54,11 @@ type Binding struct {
 	Protocol  string `json:"protocol"`
 }
 
-// Route is one proxy route that the service declares for itself. It does not
-// establish that a proxy serves it.
+// Route is one proxy route that leads to the service.
 type Route struct {
+	// Proxy is the service that serves the route. It is empty for a route that
+	// the service declares for itself, which a proxy may or may not serve.
+	Proxy       string   `json:"proxy,omitempty"`
 	Router      string   `json:"router"`
 	Rule        string   `json:"rule"`
 	EntryPoints []string `json:"entry_points,omitempty"`
@@ -81,8 +86,9 @@ type Mount struct {
 // Normalize returns a sorted graph without mutating the input.
 func Normalize(revision Revision) Revision {
 	result := Revision{
-		Complete: revision.Complete,
-		Services: make([]Service, 0, len(revision.Services)),
+		Complete:      revision.Complete,
+		Services:      make([]Service, 0, len(revision.Services)),
+		UnreadProxies: sortedUnique(revision.UnreadProxies),
 	}
 	for _, service := range revision.Services {
 		normalized := Service{

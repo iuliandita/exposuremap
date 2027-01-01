@@ -134,6 +134,7 @@ func RunCase(ctx context.Context, cache string, item benchmark.Case) (Outcome, e
 
 	analysis := analyze.Compare(base, head)
 	analyzerReport := report.Complete(analysis.Changes, analysis.Findings)
+	analyzerReport.Diagnostics = analysis.Diagnostics
 	observed := len(base.Services) + len(head.Services)
 	result := review.Result{
 		CaseID:           item.ID,
