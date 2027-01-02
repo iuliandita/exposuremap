@@ -11,7 +11,7 @@ const (
 	SchemaVersion = 3
 	// AnalyzerVersion remains explicit so benchmark runs cannot mix engines silently.
 	// A release tag must match it.
-	AnalyzerVersion = "v0.3.0-dev"
+	AnalyzerVersion = "v0.2.1"
 )
 
 // Status is deliberately warning-only until the benchmark gate passes.
