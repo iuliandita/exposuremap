@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -109,7 +110,7 @@ func TestBenchmarkMineCommandWritesPrivateCorpus(t *testing.T) {
 	if err != nil {
 		t.Fatalf("os.Stat() error = %v", err)
 	}
-	if permissions := info.Mode().Perm(); permissions != 0o600 {
+	if permissions := info.Mode().Perm(); permissions != 0o600 && runtime.GOOS != "windows" {
 		t.Fatalf("output permissions = %o, want 600", permissions)
 	}
 }

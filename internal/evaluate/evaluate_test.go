@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -160,7 +161,7 @@ func TestBuildAndWriteBundleProducesDeterministicReviewArtifacts(t *testing.T) {
 		if err != nil {
 			t.Fatalf("stat %s: %v", relative, err)
 		}
-		if !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 {
+		if !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 && runtime.GOOS != "windows" {
 			t.Fatalf("mode(%s) = %v", relative, info.Mode())
 		}
 	}

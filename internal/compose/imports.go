@@ -368,8 +368,10 @@ func parseImportPaths(value any) ([]string, error) {
 }
 
 func validateStaticImportPath(path string) error {
-	if path == "" || strings.Contains(path, "$") || filepath.IsAbs(path) ||
-		strings.Contains(path, "://") || strings.HasPrefix(path, `\\`) ||
+	// Only Windows reads a backslash as a separator. Refusing it everywhere keeps
+	// the report the same on every platform.
+	if path == "" || strings.ContainsAny(path, `$\`) || strings.HasPrefix(path, "/") ||
+		strings.Contains(path, "://") ||
 		(len(path) >= 2 && path[1] == ':') {
 		return fmt.Errorf("unsafe compose import path")
 	}

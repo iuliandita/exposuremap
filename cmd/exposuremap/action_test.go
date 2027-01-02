@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -11,6 +12,9 @@ import (
 const actionCompose = "services:\n  web:\n    image: app\n    ports: [\"%HOST%:8080:80\"]\n"
 
 func TestActionScript(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the action is tested on Linux runners")
+	}
 	compose := func(host string) string { return strings.ReplaceAll(actionCompose, "%HOST%", host) }
 	tests := map[string]struct {
 		base, head map[string]string

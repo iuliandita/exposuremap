@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -68,7 +69,7 @@ func TestGenerateCreatesOneIsolatedCompleteMutationPerRule(t *testing.T) {
 			}
 		}
 	}
-	if info, err := os.Stat(filepath.Join(output, "corpus.json")); err != nil || info.Mode().Perm() != 0o600 {
+	if info, err := os.Stat(filepath.Join(output, "corpus.json")); err != nil || info.Mode().Perm() != 0o600 && runtime.GOOS != "windows" {
 		t.Fatalf("corpus mode/info = %v, %v", info, err)
 	}
 }
