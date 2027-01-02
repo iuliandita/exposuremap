@@ -184,7 +184,7 @@ func hostControlImpact(service graph.Service) []string {
 func highRiskMount(mount graph.Mount) bool {
 	windows, _ := graph.WindowsHostPath(mount.Source)
 	return windows == graph.WindowsDockerPipe || windows == graph.WindowsSystemDrive ||
-		mount.Source == "/" || strings.HasSuffix(mount.Source, "/docker.sock")
+		path.Clean(mount.Source) == "/" || strings.HasSuffix(path.Clean(mount.Source), "/docker.sock")
 }
 
 func limitedList(items []string) string {

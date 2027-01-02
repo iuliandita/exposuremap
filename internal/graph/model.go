@@ -208,7 +208,8 @@ const (
 // slashes. It works on every platform, so that reports do not depend on it.
 func WindowsHostPath(source string) (string, bool) {
 	slashed := strings.ToLower(strings.ReplaceAll(source, `\`, "/"))
-	if name, ok := strings.CutPrefix(slashed, "//./pipe/"); ok {
+	// Linux resolves dot segments, so that //./pipe/../etc is /etc there.
+	if name, ok := strings.CutPrefix(slashed, "//./pipe/"); ok && path.Clean(slashed) == "/pipe/"+name {
 		return "//./pipe/" + name, true
 	}
 	if len(slashed) < 2 || slashed[0] < 'a' || slashed[0] > 'z' || slashed[1] != ':' ||

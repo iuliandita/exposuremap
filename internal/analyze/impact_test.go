@@ -216,6 +216,9 @@ func TestCompareReportsWindowsHostMounts(t *testing.T) {
 		"windows directory":  {graph.Mount{Type: "bind", Source: "c:/Windows/System32"}, "medium", "A compromise of this service can read and change the mounted host files under `C:\\Windows`"},
 		"project directory":  {graph.Mount{Type: "bind", Source: `C:\Users\me\app`}, "", ""},
 		"parent directory":   {graph.Mount{Type: "bind", Source: `C:\app\..\`}, "high", "A compromise of this service can read and change files across the whole `C:` drive"},
+		"pipe to etc":        {graph.Mount{Type: "bind", Source: "//./pipe/../etc"}, "medium", "A compromise of this service can read and change the mounted host files under `/etc`"},
+		"pipe to root":       {graph.Mount{Type: "bind", Source: "//./pipe/.."}, "high", "A compromise of this service can read and change files across the whole host filesystem"},
+		"pipe to socket":     {graph.Mount{Type: "bind", Source: "//./pipe/../var/run/docker.sock"}, "high", "Access to the Docker API"},
 		"other pipe":         {graph.Mount{Type: "npipe", Source: `\\.\pipe\other`}, "", ""},
 	}
 	for name, test := range tests {
