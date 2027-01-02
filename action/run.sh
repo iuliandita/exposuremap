@@ -10,6 +10,17 @@ fail() {
 
 cd "$GITHUB_WORKSPACE"
 
+# canonical prints a path the way git writes it, without empty and dot parts.
+canonical() {
+  local path="/$1/"
+  while [[ "$path" == *//* || "$path" == */./* ]]; do
+    path="${path//\/\///}"
+    path="${path//\/.\///}"
+  done
+  path="${path#/}"
+  printf '%s' "${path%/}"
+}
+
 overrides=()
 while IFS= read -r line; do
   # Trailing spaces and the line endings of Windows are not part of a name.
@@ -24,6 +35,13 @@ for path in "$COMPOSE_FILE_INPUT" ${overrides[@]+"${overrides[@]}"} "$CONTEXT_FI
   esac
 done
 
+COMPOSE_FILE_INPUT="$(canonical "$COMPOSE_FILE_INPUT")"
+[[ -n "$COMPOSE_FILE_INPUT" ]] || fail 'The compose-file input names the repository itself.'
+CONTEXT_FILE_INPUT="$(canonical "$CONTEXT_FILE_INPUT")"
+for index in ${overrides[@]+"${!overrides[@]}"}; do
+  overrides[index]="$(canonical "${overrides[index]}")"
+done
+
 base_commit="$(git rev-parse --verify --quiet --end-of-options "$BASE_REF_INPUT^{commit}")" || {
   [[ "$(git rev-parse --is-shallow-repository)" == true ]] ||
     fail 'The base revision does not exist. The first commit of a repository has no base.'
@@ -32,7 +50,8 @@ base_commit="$(git rev-parse --verify --quiet --end-of-options "$BASE_REF_INPUT^
 
 inputs=("$COMPOSE_FILE_INPUT" ${overrides[@]+"${overrides[@]}"})
 [[ -z "$CONTEXT_FILE_INPUT" ]] || inputs+=("$CONTEXT_FILE_INPUT")
-git --literal-pathspecs diff --quiet --no-ext-diff --no-textconv HEAD -- "${inputs[@]}" ||
+untracked="$(git --literal-pathspecs ls-files --others -- "${inputs[@]}")"
+{ [[ -z "$untracked" ]] && git --literal-pathspecs diff --quiet --no-ext-diff --no-textconv HEAD -- "${inputs[@]}"; } ||
   printf '::warning::A file input differs from the checked-out commit. The report covers the file in the working directory.\n'
 
 # base_path prints where the base has the file: at the same path, or at the path

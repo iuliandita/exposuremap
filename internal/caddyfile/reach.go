@@ -50,6 +50,10 @@ func answers(item directive) bool {
 
 // rewrites reports whether the directive can change a request and then hand it on.
 func rewrites(item directive) bool {
+	if item.name == "forward_auth" {
+		// The answer of the auth service then sets headers of the request.
+		return slices.ContainsFunc(item.block, func(option directive) bool { return option.name == "copy_headers" })
+	}
 	return !answers(item) && (slices.Contains(rewriting, item.name) || isBlock(item) && slices.ContainsFunc(item.block, rewrites))
 }
 
@@ -123,12 +127,18 @@ var guardOrder = map[string]int{
 	"basic_auth": 1, "basicauth": 1, "forward_auth": 2, "handle": 3, "handle_path": 4, "route": 5, "abort": 6, "error": 7, "respond": 8,
 }
 
-// inCaddyOrder returns the directives that can hold a guard as Caddy sorts them
+// inCaddyOrder returns the places of the directives that can hold a guard as Caddy sorts them
 // outside a route block: by name, then the longest path first, and those
 // without a matcher last. Other matchers keep the written order.
-func inCaddyOrder(block []directive, matchers map[string]string) []directive {
-	sorted := slices.DeleteFunc(slices.Clone(block), func(item directive) bool { return guardOrder[item.name] == 0 })
-	slices.SortStableFunc(sorted, func(left, right directive) int {
+func inCaddyOrder(block []directive, matchers map[string]string) []int {
+	var sorted []int
+	for index, item := range block {
+		if guardOrder[item.name] != 0 {
+			sorted = append(sorted, index)
+		}
+	}
+	slices.SortStableFunc(sorted, func(first, second int) int {
+		left, right := block[first], block[second]
 		if order := cmp.Compare(guardOrder[left.name], guardOrder[right.name]); order != 0 {
 			return order
 		}
@@ -143,6 +153,18 @@ func inCaddyOrder(block []directive, matchers map[string]string) []directive {
 		return cmp.Or(cmp.Compare(len(rightStart), len(leftStart)), cmp.Compare(leftStart, rightStart))
 	})
 	return sorted
+}
+
+// runOrder is the written order inside a route block, and that of Caddy elsewhere.
+func runOrder(block []directive, matchers map[string]string, literal bool) []int {
+	if !literal {
+		return inCaddyOrder(block, matchers)
+	}
+	written := make([]int, len(block))
+	for index := range written {
+		written[index] = index
+	}
+	return written
 }
 
 // singlePath returns the path that the matcher asks for, if it names just one.
@@ -183,11 +205,8 @@ func passedGuards(item directive, matchers map[string]string, outer ...string) [
 	}
 	matchers = withMatchers(item.block, matchers)
 	var guards []string
-	block := item.block
-	if item.name != "route" {
-		block = inCaddyOrder(block, matchers)
-	}
-	for _, inner := range block {
+	for _, index := range runOrder(item.block, matchers, item.name == "route") {
+		inner := item.block[index]
 		if guard := guardText(inner, matchers, outer...); guard != "" {
 			guards = append(guards, guard)
 		}

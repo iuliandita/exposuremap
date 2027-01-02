@@ -55,6 +55,24 @@ func TestRun(t *testing.T) {
 			inputs:   map[string]string{"OVERRIDE_FILES_INPUT": "env/prod.yaml"},
 			complete: "true", notSummary: "EM-COMPOSE-001",
 		},
+		"moved files in another spelling": {
+			base: map[string]string{"compose.yaml": closed, "prod.yaml": published},
+			head: map[string]string{"compose.yaml": "", "stack.yaml": closed, "prod.yaml": "", "env/prod.yaml": published},
+			inputs: map[string]string{
+				"COMPOSE_FILE_INPUT": "./stack.yaml", "OVERRIDE_FILES_INPUT": "env/././/prod.yaml",
+			},
+			complete: "true", log: "::notice::The change moves", notSummary: "EM-COMPOSE-001",
+		},
+		"repository as the file": {
+			base: map[string]string{"compose.yaml": closed}, head: map[string]string{"compose.yaml": published},
+			inputs: map[string]string{"COMPOSE_FILE_INPUT": "./"}, failed: true, log: "names the repository itself",
+		},
+		"file that is not committed": {
+			base: map[string]string{"compose.yaml": closed}, head: map[string]string{"README": "x"},
+			dirty:    map[string]string{"local.yaml": published},
+			inputs:   map[string]string{"OVERRIDE_FILES_INPUT": "local.yaml"},
+			complete: "true", log: "::warning::A file input differs", summary: "EM-COMPOSE-001",
+		},
 		"deleted override": {
 			base:     map[string]string{"compose.yaml": closed, "prod.yaml": published},
 			head:     map[string]string{"prod.yaml": ""},

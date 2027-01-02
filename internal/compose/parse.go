@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -76,31 +77,14 @@ func parseProjectDetails(
 	if !ok {
 		return graph.Revision{}, nil, nil, incomplete("parse compose file: too many symbolic published ports")
 	}
-	symbolicValues := make(map[string]string, len(variables)+len(symbolicPorts))
-	for name, value := range variables {
-		symbolicValues[name] = value
-	}
-	for sentinel, expression := range symbolicPorts {
-		variable, _ := symbolicVariable(expression)
-		if _, explicit := symbolicValues[variable]; !explicit {
-			symbolicValues[variable] = sentinel
-		}
-	}
-	loaderLookup := func(variable string) (string, bool) {
-		value, exists := symbolicValues[variable]
-		return value, exists
-	}
+	texts := newLoaderTexts(model, symbolicPorts, lookup)
 	normalizedOptions := func(normalized *loader.Options) {
 		options(normalized)
-		normalized.Interpolate.Substitute = substituteMissingRequired
-		normalized.Interpolate.LookupValue = loaderLookup
+		normalized.Interpolate.Substitute = texts.substitute
+		normalized.Interpolate.LookupValue = lookup
 	}
-	normalizedDetails := details
-	normalizedDetails.Environment = make(types.Mapping, len(symbolicValues))
-	for name, value := range symbolicValues {
-		normalizedDetails.Environment[name] = value
-	}
-	project, err := loader.LoadWithContext(ctx, normalizedDetails, normalizedOptions)
+	details.Environment = maps.Clone(variables)
+	project, err := loader.LoadWithContext(ctx, details, normalizedOptions)
 	if err != nil {
 		return graph.Revision{}, nil, nil, incomplete("parse compose file: invalid or unresolved Compose model")
 	}
@@ -109,25 +93,25 @@ func parseProjectDetails(
 	networks, names := networkLabels(model, project, lookup)
 	revision.NetworkNames = names
 	dropUnresolvedContent(model, project, lookup)
+	mounts, unsupported := effectiveMounts(project)
+	if unsupported != "" {
+		return graph.Revision{}, nil, nil, incomplete(
+			"unsupported Compose construct: services.%s.volumes_from", unsupported)
+	}
 	for _, serviceName := range project.ServiceNames() {
 		service := project.Services[serviceName]
-		mounts, known := serviceMounts(project, service)
-		if !known {
-			return graph.Revision{}, nil, nil, incomplete(
-				"unsupported Compose construct: services.%s.volumes_from", serviceName)
-		}
 		normalized := graph.Service{
 			Name:             serviceName,
 			Image:            service.Image,
 			Privileged:       service.Privileged,
 			HostCapabilities: graph.HostCapabilities(service.CapAdd, service.CapDrop),
 			HostNetwork:      service.NetworkMode == "host",
-			Routes:           traefik.Routes(serviceLabels(model, service, lookup, loaderLookup)),
+			Routes:           traefik.Routes(texts.labels(service)),
 			Networks:         serviceNetworks(service, networks),
-			Mounts:           mounts,
+			Mounts:           mounts[serviceName],
 		}
 		if traefik.IsProxyImage(service.Image) {
-			normalized.EntryPoints = traefik.EntryPoints(serviceCommand(model, serviceName, service.Command, lookup))
+			normalized.EntryPoints = traefik.EntryPoints(texts.command(service))
 		}
 		owner, field := networkOwner(project, service)
 		if field != "" {

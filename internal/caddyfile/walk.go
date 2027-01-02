@@ -26,38 +26,30 @@ type walker struct {
 func (walker *walker) walk(block []directive, current scope, literal bool) bool {
 	current.matchers = withMatchers(block, current.matchers)
 	hidden := unreachable(block, literal)
-	// What runs before the handle blocks, the route blocks, and the proxies.
-	handles, routes, direct := slices.Clone(current.guards), slices.Clone(current.guards), slices.Clone(current.guards)
-	// Only one of several handle blocks runs, so a guard that one of them passes
-	// on does not protect the next.
-	passOn := func(item directive) {
-		passed := passedGuards(item, current.matchers)
-		direct = append(direct, passed...)
-		if isHandle(item) || literal {
-			routes = append(routes, passed...)
+	// The guards that run before each directive. Only one of several handle blocks
+	// runs, so a guard that one of them passes on does not protect the next.
+	before := make(map[int][]string)
+	handles, others := slices.Clone(current.guards), slices.Clone(current.guards)
+	for _, index := range runOrder(block, current.matchers, literal) {
+		item := block[index]
+		if hidden[index] {
+			continue
 		}
-		if literal && !isHandle(item) {
+		if isHandle(item) {
+			before[index] = slices.Clone(handles)
+		} else {
+			before[index] = slices.Clone(others)
+		}
+		passed := passedGuards(item, current.matchers)
+		if guard := guardText(item, current.matchers); guard != "" {
+			passed = append(passed, guard)
+		}
+		others = append(others, passed...)
+		if !isHandle(item) {
 			handles = append(handles, passed...)
 		}
 	}
-	if !literal {
-		for _, item := range inCaddyOrder(block, current.matchers) {
-			guard := guardText(item, current.matchers)
-			if slices.Contains(sortedGuards, item.name) {
-				handles, routes = append(handles, guard), append(routes, guard)
-			}
-			if guard != "" {
-				direct = append(direct, guard)
-			}
-			passOn(item)
-		}
-	}
 	for index, item := range block {
-		if literal {
-			if guard := guardText(item, current.matchers); guard != "" {
-				handles, routes, direct = append(handles, guard), append(routes, guard), append(direct, guard)
-			}
-		}
 		// A variable in this place could be any directive.
 		if item.name == "invoke" || strings.HasPrefix(item.name, "{") {
 			return false
@@ -68,19 +60,18 @@ func (walker *walker) walk(block []directive, current scope, literal bool) bool 
 		switch item.name {
 		case "handle", "handle_path", "route":
 			inner := current.match(item, current.matchers)
-			inner.guards = slices.Clone(handles)
-			if item.name == "route" {
-				inner.guards = slices.Clone(routes)
-			}
+			inner.guards = before[index]
 			if !walker.walk(item.block, inner, item.name == "route") {
 				return false
 			}
-			if literal {
-				passOn(item)
-			}
 		case "reverse_proxy", "php_fastcgi":
 			inner := current.match(item, current.matchers)
-			if !walker.proxy(item, inner, direct) {
+			guards, known := before[index]
+			if !known {
+				// Outside a route block the proxies run after everything else.
+				guards = others
+			}
+			if !walker.proxy(item, inner, guards) {
 				return false
 			}
 		}

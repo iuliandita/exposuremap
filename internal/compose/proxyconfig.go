@@ -38,15 +38,13 @@ func applyCaddyRoutes(
 				expected = defaultCaddyfile
 			}
 			// A service that only inherits the file, such as a backup job, does not.
-			own := service
-			own.VolumesFrom = nil
-			if _, _, mounted := mountedConfig(project, own, expected); !mounted {
+			if _, _, mounted := mountedConfig(project, service, ownMounts(project, service), expected); !mounted {
 				continue
 			}
 		}
 		routes, ok := []caddyfile.Route(nil), false
 		if caddy {
-			source, content, _ := mountedConfig(project, service, target)
+			source, content, _ := mountedConfig(project, service, proxy.Mounts, target)
 			captured := content != nil
 			if source != "" {
 				if relative, safe := snapshotRelative(snapshot, workingDir, source); safe {
@@ -143,7 +141,7 @@ func caddyArguments(arguments []string) ([]string, bool) {
 // mountedConfig returns what the project puts at target: a repository path, or
 // the content itself. Both are empty for a mount that it cannot read.
 func mountedConfig(
-	project *types.Project, service types.ServiceConfig, target string,
+	project *types.Project, service types.ServiceConfig, mounts []graph.Mount, target string,
 ) (source string, content []byte, mounted bool) {
 	for _, config := range service.Configs {
 		if path.Join("/", cmp.Or(config.Target, config.Source)) != target {
@@ -156,7 +154,6 @@ func mountedConfig(
 		return declared.File, content, true
 	}
 	longest := -1
-	mounts, _ := serviceMounts(project, service)
 	for _, mount := range mounts {
 		at := path.Clean(mount.Target)
 		inside, covers := strings.CutPrefix(target, strings.TrimSuffix(at, "/")+"/")

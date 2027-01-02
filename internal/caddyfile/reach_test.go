@@ -76,6 +76,18 @@ func TestParseFollowsTheOrderInWhichCaddyAnswers(t *testing.T) {
 			content: "route {\nrespond /x 403\nforward_auth g1\nreverse_proxy app\n}",
 			want:    []string{"app: respond for path /x, forward_auth g1"},
 		},
+		"header that an auth service sets": {
+			content: "@user header X-User *\nredir @user /first\nforward_auth g1 {\ncopy_headers X-User\n}\nreverse_proxy @user app",
+			want:    []string{"app: forward_auth g1"},
+		},
+		"guard in a handle block that gets no request": {
+			content: "handle /a/* {\nrespond ok\n}\nhandle /a/* {\nforward_auth g1\n}\nreverse_proxy app",
+			want:    []string{"app"},
+		},
+		"guard in an earlier route block": {
+			content: "route {\nforward_auth g1\n}\nroute /a/* {\nreverse_proxy early\n}\nroute {\nreverse_proxy app\n}",
+			want:    []string{"early", "app: forward_auth g1"},
+		},
 		"status and body": {
 			content: "respond /a \"403\" 200\nrespond /b 403\nrespond /c \"no\" 404\nrespond /d \"4xx\"\nreverse_proxy app",
 			want:    []string{"app: respond for path /b, respond for path /c"},

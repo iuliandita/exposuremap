@@ -16,8 +16,9 @@ type peerPath struct {
 	source  string
 	network string
 	target  string
-	// shared lists every network of the pair, network is the first of them.
-	shared []string
+	// shared maps the Docker name of every network of the pair to its key.
+	// network is the first key.
+	shared map[string]string
 }
 
 func comparePeerPaths(base, head graph.Revision) []report.Change {
@@ -62,11 +63,14 @@ func comparePeerPaths(base, head graph.Revision) []report.Change {
 		if after, exists := headShared[pair]; exists {
 			change.Kind = report.ChangePeerPathUnexposed
 			verb, network := " now share ", after.network
-			for _, kept := range after.shared {
-				if slices.Contains(path.shared, kept) {
-					verb, network = " still share ", kept
-					break
+			var kept []string
+			for name, key := range after.shared {
+				if _, exists := path.shared[name]; exists {
+					kept = append(kept, key)
 				}
+			}
+			if len(kept) > 0 {
+				verb, network = " still share ", slices.Min(kept)
 			}
 			change.Head = after.source + " and " + after.target + verb + network +
 				", but " + after.source + " is no longer host-exposed"
@@ -123,7 +127,11 @@ func peerPathIndex(revision graph.Revision, renamed map[string]string, exposedOn
 				source: canonicalServiceName(source.Name, renamed),
 				target: canonicalServiceName(target.Name, renamed),
 			}
-			result[pair] = peerPath{source: source.Name, network: networks[0], target: target.Name, shared: networks}
+			shared := make(map[string]string, len(networks))
+			for _, network := range networks {
+				shared[dockerNetwork(revision, network)] = network
+			}
+			result[pair] = peerPath{source: source.Name, network: networks[0], target: target.Name, shared: shared}
 		}
 	}
 	return result

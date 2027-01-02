@@ -17,7 +17,7 @@ const (
 
 // networkLabels maps every network key to the first key that stands for the same
 // Docker network, since several keys can share one name. It also returns the
-// declared name of every label that has one.
+// Docker name of every label.
 func networkLabels(model map[string]any, project *types.Project, lookup template.Mapping) (labels, names map[string]string) {
 	declared, _ := model["networks"].(map[string]any)
 	labels, names = make(map[string]string, len(project.Networks)), make(map[string]string)
@@ -33,9 +33,7 @@ func networkLabels(model map[string]any, project *types.Project, lookup template
 			first[identity] = key
 		}
 		labels[key] = first[identity]
-		if named {
-			names[labels[key]] = identity
-		}
+		names[labels[key]] = identity
 	}
 	return labels, names
 }
@@ -70,11 +68,11 @@ func defaultHostIP(project *types.Project, service types.ServiceConfig) string {
 		if network.Internal {
 			continue
 		}
-		option := network.DriverOpts[hostBinding]
-		if net.ParseIP(option) == nil || address != "" && address != option {
+		option := net.ParseIP(network.DriverOpts[hostBinding])
+		if option == nil || address != "" && address != option.String() {
 			return ""
 		}
-		address = option
+		address = option.String()
 	}
 	return address
 }

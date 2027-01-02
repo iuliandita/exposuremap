@@ -77,6 +77,36 @@ func TestParseFileReadsEqualSpellingsAlike(t *testing.T) {
 			web + "    labels: [\"traefik.http.routers.app.rule=new\"]\n",
 			web + "    labels: [\"traefik.http.routers.${NAME:-app}.rule=${MISSING}\", \"traefik.http.routers.app.rule=new\"]\n",
 		},
+		"variable of a port in a label default": {
+			web + "    ports: [\"${PORT}:80\"]\n    labels: [\"traefik.http.routers.app.rule=Host(`app`)\"]\n",
+			web + "    ports: [\"${PORT}:80\"]\n    labels: [\"traefik.http.routers.app.rule=Host(`${PORT:-app}`)\"]\n",
+		},
+		"variable of a port in a network default": {
+			web + "    ports: [\"${PORT}:80\"]\nnetworks:\n  default: {name: mesh}\n",
+			web + "    ports: [\"${PORT}:80\"]\nnetworks:\n  default: {name: \"${PORT:-mesh}\"}\n",
+		},
+		"variable of a port in a command line": {
+			"services:\n  web:\n    image: traefik:v3\n    ports: [\"${PORT}:80\"]\n    command: [\"--entrypoints.web.address=:${PORT}\", \"--entrypoints.x.address=:81\"]\n",
+			"services:\n  web:\n    image: traefik:v3\n    ports: [\"${PORT}:80\"]\n    command: --entrypoints.web.address=:${PORT} --entrypoints.x.address=:${PORT:-81}\n",
+		},
+		"label map": {
+			web + "    ports: [{target: 80, published: \"${PORT}\"}]\n    labels: [\"traefik.http.routers.app.rule=${PORT}\"]\n",
+			web + "    ports: [{target: 80, published: \"${PORT}\"}]\n    labels: {traefik.http.routers.app.rule: \"${PORT}\"}\n",
+		},
+		"label that an empty later one replaces": {
+			web + "    labels: [\"traefik.http.routers.app.rule=x\"]\n",
+			web + "    labels: [\"traefik.http.routers.app.rule=x\", \"traefik.http.routers.${NAME:-app}.middlewares=${MISSING}\", \"traefik.http.routers.app.middlewares=\"]\n",
+		},
+		"external network with its own name": {
+			web + "    networks: [mesh]\nnetworks:\n  mesh: {external: true}\n",
+			web + "    networks: [mesh]\nnetworks:\n  mesh: {external: true, name: mesh}\n",
+		},
+		"host address of two networks": {
+			web + "    ports: [\"[::1]:8080:80\"]\n    networks: [a, b]\nnetworks:\n  a: {}\n  b: {}\n",
+			web + "    ports: [\"8080:80\"]\n    networks: [a, b]\nnetworks:\n" +
+				"  a: {driver_opts: {com.docker.network.bridge.host_binding_ipv4: \"::1\"}}\n" +
+				"  b: {driver_opts: {com.docker.network.bridge.host_binding_ipv4: \"0:0:0:0:0:0:0:1\"}}\n",
+		},
 		"label key set twice": {
 			web + "    labels: [\"traefik.http.routers.r8080.rule=new\"]\n",
 			web + "    labels: [\"traefik.http.routers.r${SET}.rule=new\", \"traefik.http.routers.r8080.rule=new\"]\n",

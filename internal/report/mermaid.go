@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -35,12 +36,13 @@ func RenderMermaid(writer io.Writer, value Report) error {
 
 func renderMermaidChanges(output *strings.Builder, value Report) {
 	nodes := make(map[string]string)
+	var drawn strings.Builder
 	node := func(service string) string {
 		id, exists := nodes[service]
 		if !exists {
 			id = fmt.Sprintf("s%d", len(nodes)+1)
 			nodes[service] = id
-			fmt.Fprintf(output, "  %s[\"%s\"]\n", id, mermaidText(service))
+			fmt.Fprintf(&drawn, "  %s[\"%s\"]\n", id, mermaidText(service))
 		}
 		return id
 	}
@@ -60,11 +62,13 @@ func renderMermaidChanges(output *strings.Builder, value Report) {
 			return cmp.Compare(internalPath(left), internalPath(right))
 		})
 	}
-	for index, change := range changes {
-		if index == maxMermaidEdges || output.Len() > maxMermaidBytes {
-			fmt.Fprintf(output, "  more[\"%d more changes are not drawn. See another report format.\"]\n", len(changes)-index)
+	edges := 0
+	for _, change := range changes {
+		if edges == maxMermaidEdges {
 			break
 		}
+		drawn.Reset()
+		known := maps.Clone(nodes)
 		from, to, label := "host", "", ""
 		arrow := "-->"
 		switch change.Kind {
@@ -100,7 +104,16 @@ func renderMermaidChanges(output *strings.Builder, value Report) {
 		case ChangePeerPathUnexposed:
 			from, to, label, arrow = node(change.Source), node(change.Target), "no longer exposed: "+change.Network, "-.->"
 		}
-		fmt.Fprintf(output, "  %s %s|\"%s\"| %s\n", from, arrow, mermaidText(label), to)
+		fmt.Fprintf(&drawn, "  %s %s|\"%s\"| %s\n", from, arrow, mermaidText(label), to)
+		if output.Len()+drawn.Len() > maxMermaidBytes {
+			nodes = known
+			continue
+		}
+		output.WriteString(drawn.String())
+		edges++
+	}
+	if edges < len(changes) {
+		fmt.Fprintf(output, "  more[\"%d more changes are not drawn. See another report format.\"]\n", len(changes)-edges)
 	}
 	flagged := make(map[string]bool)
 	for _, finding := range value.Findings {

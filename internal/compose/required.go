@@ -11,8 +11,7 @@ import (
 )
 
 // unusedFields never reach the graph with a blank value. Labels and listed
-// command arguments are read from the uninterpolated model, which keeps the
-// variable as written.
+// command arguments keep the variable as written.
 var unusedFields = []string{"command", "entrypoint", "environment", "healthcheck", "labels"}
 
 // missingRequiredVariable names the first field that requires a variable

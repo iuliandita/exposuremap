@@ -89,6 +89,7 @@ func TestRenderMermaidStaysWithinTheLimitsOfMermaid(t *testing.T) {
 	}{
 		"few":       {changes: changes(499, "x")},
 		"many":      {changes: changes(600, "x"), left: "101 more changes are not drawn"},
+		"one long":  {changes: append(changes(3, "x"), changes(1, strings.Repeat("n", 60_000))...), left: "1 more changes are not drawn"},
 		"long text": {changes: changes(450, strings.Repeat("n", 200)), left: "more changes are not drawn"},
 	}
 	for name, test := range tests {

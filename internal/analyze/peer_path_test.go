@@ -312,6 +312,28 @@ func removedPeerPath(source, network, target string) report.Change {
 	}
 }
 
+func TestCompareFollowsNetworksByDockerName(t *testing.T) {
+	revision := func(key, name string, exposed bool) graph.Revision {
+		web := graph.Service{Name: "web", Networks: []string{key}}
+		if exposed {
+			web.Bindings = []graph.Binding{{Published: "80", Target: 80}}
+		}
+		return graph.Normalize(graph.Revision{
+			Complete: true, Services: []graph.Service{web, {Name: "db", Networks: []string{key}}}, NetworkNames: map[string]string{key: name},
+		})
+	}
+	base := revision("lan", "mesh", true)
+	for want, head := range map[string]graph.Revision{
+		"web and db still share office, but web is no longer host-exposed": revision("office", "mesh", false),
+		"web and db now share lan, but web is no longer host-exposed":      revision("lan", "other", false),
+	} {
+		changes := Compare(base, head).Changes
+		if !slices.ContainsFunc(changes, func(change report.Change) bool { return change.Head == want }) {
+			t.Errorf("changes = %#v, want %q", changes, want)
+		}
+	}
+}
+
 func exposedPeerPath(source, network, target string) report.Change {
 	change := addedPeerPath(source, network, target)
 	change.Kind = report.ChangePeerPathExposed
