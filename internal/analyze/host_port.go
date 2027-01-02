@@ -144,7 +144,7 @@ func pairPorts(removed, added []publishedPort) (pairs []portPair, unpairedAdded,
 
 func changedPortNote(before, after publishedPort) string {
 	old, current := before.bindings[0], after.bindings[0]
-	sameHost := hostScope(old.HostIP) == hostScope(current.HostIP)
+	sameHost := old.HostIP == current.HostIP || graph.IsWildcardHost(old.HostIP) && graph.IsWildcardHost(current.HostIP)
 	var notes []string
 	switch {
 	case old.Target != current.Target:

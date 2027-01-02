@@ -16,7 +16,7 @@ import (
 	"github.com/iuliandita/exposuremap/internal/traefik"
 )
 
-var boundaryFields = []string{"image", "ports", "networks", "volumes", "privileged", "cap_add", "network_mode"}
+var boundaryFields = []string{"image", "ports", "networks", "volumes", "volumes_from", "privileged", "cap_add", "cap_drop", "network_mode"}
 
 // IncompleteError means the input could not be represented safely and completely.
 type IncompleteError struct {
@@ -69,6 +69,9 @@ func parseProjectDetails(
 	if field := missingRequiredVariable(model, lookup); field != "" {
 		return graph.Revision{}, nil, nil, incomplete("parse compose file: required variable has no value in %s", field)
 	}
+	if field := unresolvedVolumeDevice(model, lookup); field != "" {
+		return graph.Revision{}, nil, nil, incomplete("parse compose file: unresolved boundary interpolation in %s", field)
+	}
 	symbolicPorts, ok := allocateSymbolicPorts(model, content, symbolicVariables, lookup)
 	if !ok {
 		return graph.Revision{}, nil, nil, incomplete("parse compose file: too many symbolic published ports")
@@ -102,15 +105,23 @@ func parseProjectDetails(
 	}
 
 	revision := graph.Revision{Complete: true, Services: make([]graph.Service, 0, len(project.Services))}
+	networks := networkLabels(model, project, lookup)
 	for _, serviceName := range project.ServiceNames() {
 		service := project.Services[serviceName]
+		mounts, known := serviceMounts(project, service)
+		if !known {
+			return graph.Revision{}, nil, nil, incomplete(
+				"unsupported Compose construct: services.%s.volumes_from", serviceName)
+		}
 		normalized := graph.Service{
 			Name:             serviceName,
 			Image:            service.Image,
 			Privileged:       service.Privileged,
 			HostCapabilities: graph.HostCapabilities(service.CapAdd, service.CapDrop),
 			HostNetwork:      service.NetworkMode == "host",
-			Routes:           traefik.Routes(serviceLabels(model, serviceName, lookup)),
+			Routes:           traefik.Routes(serviceLabels(model, service, lookup)),
+			Networks:         serviceNetworks(service, networks),
+			Mounts:           mounts,
 		}
 		if traefik.IsProxyImage(service.Image) {
 			normalized.EntryPoints = traefik.EntryPoints(serviceCommand(model, serviceName, service.Command, lookup))
@@ -130,25 +141,15 @@ func parseProjectDetails(
 			if expression, exists := symbolicPorts[published]; exists {
 				published = expression
 			}
+			hostIP := port.HostIP
+			if hostIP == "" {
+				hostIP = defaultHostIP(project, service)
+			}
 			normalized.Bindings = append(normalized.Bindings, graph.Binding{
-				HostIP:    port.HostIP,
+				HostIP:    hostIP,
 				Published: published,
 				Target:    port.Target,
 				Protocol:  port.Protocol,
-			})
-		}
-		for network := range service.Networks {
-			normalized.Networks = append(normalized.Networks, network)
-		}
-		if len(normalized.Networks) == 0 && service.NetworkMode == "" {
-			normalized.Networks = []string{"default"}
-		}
-		for _, mount := range service.Volumes {
-			normalized.Mounts = append(normalized.Mounts, graph.Mount{
-				Type:     mount.Type,
-				Source:   mount.Source,
-				Target:   mount.Target,
-				ReadOnly: mount.ReadOnly,
 			})
 		}
 		revision.Services = append(revision.Services, normalized)
@@ -533,6 +534,8 @@ func collectConcretePublishedPorts(model map[string]any, used map[string]struct{
 			case map[string]any:
 				published, ok := typed["published"].(string)
 				if !ok {
+					// A number can be written in another base, such as 0xffff.
+					used[fmt.Sprint(typed["published"])] = struct{}{}
 					continue
 				}
 				if variable, symbolic := symbolicVariable(published); symbolic {
@@ -624,7 +627,12 @@ func unresolvedInterpolation(value string, lookup template.Mapping) bool {
 
 func substituteResolved(value string, lookup template.Mapping) (string, bool) {
 	if nestedInterpolation(value) {
-		return "", false
+		// The loader does not report a missing variable inside a default.
+		if usesMissingVariable(value, lookup) {
+			return "", false
+		}
+		resolved, err := substitute(value, lookup)
+		return resolved, err == nil
 	}
 	resolved, err := template.SubstituteWithOptions(
 		value,
@@ -679,6 +687,73 @@ func nestedInterpolation(value string) bool {
 		}
 	}
 	return false
+}
+
+// usesMissingVariable follows only the branches that the variables select, so a
+// default that is not used may contain anything.
+func usesMissingVariable(value string, lookup template.Mapping) bool {
+	for index := 0; index+1 < len(value); index++ {
+		if value[index] != '$' {
+			continue
+		}
+		index++
+		if value[index] == '$' {
+			continue
+		}
+		if value[index] != '{' {
+			end := index + variableLength(value[index:])
+			if _, exists := lookup(value[index:end]); !exists {
+				return true
+			}
+			index = end - 1
+			continue
+		}
+		end, depth := index+1, 1
+		for ; end < len(value) && depth > 0; end++ {
+			switch value[end] {
+			case '{':
+				depth++
+			case '}':
+				depth--
+			}
+		}
+		if depth > 0 {
+			return true
+		}
+		body := value[index+1 : end-1]
+		index = end - 1
+		length := variableLength(body)
+		current, exists := lookup(body[:length])
+		operator := body[length:]
+		word := strings.TrimPrefix(operator, ":")
+		if strings.HasPrefix(operator, ":") && current == "" {
+			exists = false
+		}
+		switch {
+		case strings.HasPrefix(word, "-"):
+			if !exists && usesMissingVariable(word[1:], lookup) {
+				return true
+			}
+		case strings.HasPrefix(word, "+"):
+			if exists && usesMissingVariable(word[1:], lookup) {
+				return true
+			}
+		case !exists:
+			return true
+		}
+	}
+	return false
+}
+
+func variableLength(value string) int {
+	for index := range len(value) {
+		character := value[index]
+		if character != '_' && (character < 'A' || character > 'Z') && (character < 'a' || character > 'z') &&
+			(index == 0 || character < '0' || character > '9') {
+			return index
+		}
+	}
+	return len(value)
 }
 
 func incomplete(format string, arguments ...any) *IncompleteError {

@@ -6,34 +6,47 @@ import (
 	"strings"
 
 	"github.com/compose-spec/compose-go/v2/template"
+	"github.com/compose-spec/compose-go/v2/types"
 )
 
-// serviceLabels collects container and deploy labels from the uninterpolated
-// model. A label with an unresolved variable keeps its text, because the loader
-// would replace the variable with an empty string.
-func serviceLabels(model map[string]any, serviceName string, lookup template.Mapping) map[string]string {
+// serviceLabels returns the container and deploy labels that the loader merged.
+// A label with an unresolved variable comes from the uninterpolated model and
+// keeps its text, because the loader replaces the variable with an empty string.
+func serviceLabels(model map[string]any, service types.ServiceConfig, lookup template.Mapping) map[string]string {
 	services, _ := model["services"].(map[string]any)
-	service, _ := services[serviceName].(map[string]any)
-	deploy, _ := service["deploy"].(map[string]any)
-	labels := labelMap(deploy["labels"], lookup)
-	maps.Copy(labels, labelMap(service["labels"], lookup))
+	fields, _ := services[service.Name].(map[string]any)
+	labels := make(map[string]string)
+	if service.Deploy != nil {
+		deploy, _ := fields["deploy"].(map[string]any)
+		maps.Copy(labels, keepUnresolved(service.Deploy.Labels, deploy["labels"], lookup))
+	}
+	maps.Copy(labels, keepUnresolved(service.Labels, fields["labels"], lookup))
 	return labels
 }
 
-func labelMap(value any, lookup template.Mapping) map[string]string {
-	labels := make(map[string]string)
-	switch value := value.(type) {
+func keepUnresolved(loaded types.Labels, declared any, lookup template.Mapping) map[string]string {
+	labels := maps.Clone(map[string]string(loaded))
+	if labels == nil {
+		labels = make(map[string]string)
+	}
+	switch declared := declared.(type) {
 	case []any:
-		for _, item := range value {
-			key, text, _ := strings.Cut(resolveText(fmt.Sprint(item), lookup), "=")
-			labels[key] = text
+		for _, item := range declared {
+			text := fmt.Sprint(item)
+			if !unresolvedInterpolation(text, lookup) {
+				continue
+			}
+			key, value, _ := strings.Cut(text, "=")
+			if blanked, err := substituteMissingRequired(key, lookup); err == nil {
+				delete(labels, blanked)
+			}
+			labels[key] = value
 		}
 	case map[string]any:
-		for key, item := range value {
-			if item == nil {
-				item = ""
+		for key, item := range declared {
+			if text := fmt.Sprint(item); unresolvedInterpolation(text, lookup) {
+				labels[key] = text
 			}
-			labels[key] = resolveText(fmt.Sprint(item), lookup)
 		}
 	}
 	return labels

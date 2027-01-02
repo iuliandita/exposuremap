@@ -108,6 +108,10 @@ func Normalize(revision Revision) Revision {
 			EntryPoints:      slices.Clone(service.EntryPoints),
 		}
 		for index := range normalized.Bindings {
+			// One IPv6 address has many spellings.
+			if address := net.ParseIP(strings.Trim(normalized.Bindings[index].HostIP, "[]")); address != nil {
+				normalized.Bindings[index].HostIP = address.String()
+			}
 			normalized.Bindings[index].Protocol = strings.ToLower(normalized.Bindings[index].Protocol)
 			if normalized.Bindings[index].Protocol == "" {
 				normalized.Bindings[index].Protocol = "tcp"
