@@ -235,15 +235,11 @@ func compareSensitiveCapabilities(base, head graph.Service) []report.Finding {
 			Remediation: "Remove the capability, or grant a narrower one that covers the need.",
 		})
 	}
-	baseMounts := make(map[string]struct{}, len(base.Mounts))
-	for _, mount := range base.Mounts {
-		baseMounts[mountKey(mount)] = struct{}{}
-	}
 	for _, mount := range head.Mounts {
 		if !mount.Sensitive {
 			continue
 		}
-		if _, exists := baseMounts[mountKey(mount)]; exists {
+		if slices.ContainsFunc(base.Mounts, func(old graph.Mount) bool { return sameHostAccess(old, mount) }) {
 			continue
 		}
 		severity := "medium"
@@ -265,6 +261,13 @@ func compareSensitiveCapabilities(base, head graph.Service) []report.Finding {
 		})
 	}
 	return result
+}
+
+// sameHostAccess reports whether the old mount already gave what the new one
+// gives. A mount that only becomes writable in place is not a gained mount.
+func sameHostAccess(old, mount graph.Mount) bool {
+	return mountKey(old) == mountKey(mount) && (!old.ReadOnly || mount.ReadOnly ||
+		path.Clean(old.Target) == path.Clean(mount.Target) || graph.IsDockerSocket(mount.Source))
 }
 
 func serviceIndex(revision graph.Revision) map[string]graph.Service {

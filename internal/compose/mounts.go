@@ -10,15 +10,31 @@ import (
 	"github.com/iuliandita/exposuremap/internal/graph"
 )
 
-// serviceMounts returns the mounts of a service, including those it takes over
-// with volumes_from. As in Docker, a later source replaces an earlier one at the
-// same target, and the mounts of the service itself replace both. It reports
-// false when a source is outside the project or refers back to the service.
-func serviceMounts(project *types.Project, service types.ServiceConfig, active ...string) ([]graph.Mount, bool) {
-	if slices.Contains(active, service.Name) {
-		return nil, false
+// effectiveMounts returns the mounts of every service, including those it takes
+// over with volumes_from. It names a service with a source that is outside the
+// project or refers back to the service.
+func effectiveMounts(project *types.Project) (mounts map[string][]graph.Mount, unsupported string) {
+	mounts = make(map[string][]graph.Mount, len(project.Services))
+	for _, name := range project.ServiceNames() {
+		if !addMounts(project, name, mounts, nil) {
+			return nil, name
+		}
 	}
-	active = append(slices.Clone(active), service.Name)
+	return mounts, ""
+}
+
+// addMounts adds the mounts of one service to known. As in Docker, a later
+// source replaces an earlier one at the same target, and the mounts of the
+// service itself replace both.
+func addMounts(project *types.Project, name string, known map[string][]graph.Mount, active []string) bool {
+	if _, done := known[name]; done {
+		return true
+	}
+	service, exists := project.Services[name]
+	if !exists || slices.Contains(active, name) {
+		return false
+	}
+	active = append(active, name)
 	var mounts []graph.Mount
 	replace := func(added []graph.Mount) {
 		mounts = slices.DeleteFunc(mounts, func(mount graph.Mount) bool {
@@ -29,20 +45,22 @@ func serviceMounts(project *types.Project, service types.ServiceConfig, active .
 		mounts = append(mounts, added...)
 	}
 	for _, reference := range service.VolumesFrom {
-		name, mode, _ := strings.Cut(reference, ":")
-		source, exists := project.Services[name]
-		if !exists {
-			return nil, false
+		source, mode, _ := strings.Cut(reference, ":")
+		if !addMounts(project, source, known, active) {
+			return false
 		}
-		inherited, ok := serviceMounts(project, source, active...)
-		if !ok {
-			return nil, false
-		}
+		inherited := slices.Clone(known[source])
 		for index := range inherited {
 			inherited[index].ReadOnly = inherited[index].ReadOnly || mode == "ro"
 		}
 		replace(inherited)
 	}
+	replace(ownMounts(project, service))
+	known[name] = mounts
+	return true
+}
+
+func ownMounts(project *types.Project, service types.ServiceConfig) []graph.Mount {
 	own := make([]graph.Mount, 0, len(service.Volumes))
 	for _, volume := range service.Volumes {
 		mount := graph.Mount{Type: volume.Type, Source: volume.Source, Target: volume.Target, ReadOnly: volume.ReadOnly}
@@ -53,8 +71,7 @@ func serviceMounts(project *types.Project, service types.ServiceConfig, active .
 		}
 		own = append(own, mount)
 	}
-	replace(own)
-	return mounts, true
+	return own
 }
 
 // boundDevice returns the host path of a named volume that is a bind mount

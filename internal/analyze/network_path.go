@@ -204,9 +204,7 @@ func boundaryFacts(revision graph.Revision) []graph.Service {
 		service := &services[index]
 		service.Networks = slices.Clone(service.Networks)
 		for position, network := range service.Networks {
-			if name, named := revision.NetworkNames[network]; named {
-				service.Networks[position] = "name:" + name
-			}
+			service.Networks[position] = dockerNetwork(revision, network)
 		}
 		slices.Sort(service.Networks)
 		service.Mounts = slices.Clone(service.Mounts)
@@ -262,6 +260,15 @@ func sameBoundaryFacts(base, head graph.Service) bool {
 		base.HostNetwork == head.HostNetwork &&
 		base.NetworkOwner == head.NetworkOwner &&
 		base.Reachability == head.Reachability
+}
+
+// dockerNetwork returns what identifies a network in both revisions. Its key in
+// the project can change while the network stays the same.
+func dockerNetwork(revision graph.Revision, network string) string {
+	if name := revision.NetworkNames[network]; name != "" {
+		return name
+	}
+	return network
 }
 
 func sharedNetworks(left, right graph.Service) []string {

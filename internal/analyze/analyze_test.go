@@ -286,6 +286,33 @@ func TestCompareIgnoresSensitiveMountAtAnotherTarget(t *testing.T) {
 	}
 }
 
+func TestCompareReportsWritableMountNextToReadOnlyOne(t *testing.T) {
+	service := func(mounts ...graph.Mount) graph.Revision {
+		return revision(graph.Service{Name: "web", Bindings: []graph.Binding{{Published: "8080", Target: 80}}, Mounts: mounts})
+	}
+	mount := func(source, target string, readOnly bool) graph.Mount {
+		return graph.Mount{Type: "bind", Source: source, Target: target, ReadOnly: readOnly}
+	}
+	const socket = "/var/run/docker.sock"
+	tests := map[string]struct {
+		base, added graph.Mount
+		want        int
+	}{
+		"writable":               {mount("/etc", "/old", true), mount("/etc", "/new", false), 1},
+		"read-only":              {mount("/etc", "/old", true), mount("/etc", "/new", true), 0},
+		"already writable":       {mount("/etc", "/old", false), mount("/etc", "/new", false), 0},
+		"docker socket":          {mount(socket, "/old", true), mount(socket, "/new", false), 0},
+		"made writable in place": {mount("/etc", "/old", true), mount("/etc", "/old/", false), 0},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			if findings := analyze.Compare(service(test.base), service(test.base, test.added)).Findings; len(findings) != test.want {
+				t.Fatalf("findings = %#v, want %d", findings, test.want)
+			}
+		})
+	}
+}
+
 func TestCompareReturnsEmptyAnalysisForIncompleteRevision(t *testing.T) {
 	complete := revision(graph.Service{Name: "web", Bindings: []graph.Binding{{Published: "8080", Target: 80}}})
 	incomplete := graph.Revision{Services: []graph.Service{{Name: "web", HostNetwork: true}}}

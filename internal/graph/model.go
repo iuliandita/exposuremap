@@ -25,7 +25,7 @@ type Revision struct {
 	// UnreadProxies are services whose proxy configuration could not be read, so
 	// that the routes behind them are unknown.
 	UnreadProxies []string `json:"unread_proxies,omitempty"`
-	// NetworkNames holds the Docker name of every network that declares one.
+	// NetworkNames holds the Docker name of every network.
 	NetworkNames map[string]string `json:"network_names,omitempty"`
 }
 

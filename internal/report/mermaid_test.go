@@ -87,8 +87,12 @@ func TestRenderMermaidStaysWithinTheLimitsOfMermaid(t *testing.T) {
 		changes []report.Change
 		left    string
 	}{
-		"few":       {changes: changes(499, "x")},
-		"many":      {changes: changes(600, "x"), left: "101 more changes are not drawn"},
+		"few":  {changes: changes(499, "x")},
+		"many": {changes: changes(600, "x"), left: "101 more changes are not drawn"},
+		"one long": {changes: append([]report.Change{
+			{Kind: report.ChangePeerPathAdded, Source: "new", Network: strings.Repeat("n", 60_000), Target: "z"},
+			{Kind: report.ChangePeerPathAdded, Source: "new", Network: "short", Target: "z"},
+		}, changes(3, "x")...), left: "1 more changes are not drawn"},
 		"long text": {changes: changes(450, strings.Repeat("n", 200)), left: "more changes are not drawn"},
 	}
 	for name, test := range tests {
@@ -103,6 +107,9 @@ func TestRenderMermaidStaysWithinTheLimitsOfMermaid(t *testing.T) {
 			}
 			if strings.Contains(text, "more[") != (test.left != "") || !strings.Contains(text, test.left) {
 				t.Fatalf("note is wrong, want %q: %s", test.left, text[max(0, len(text)-300):])
+			}
+			if name == "one long" && !strings.Contains(text, `["new"]`) {
+				t.Fatalf("a drawn service has no name: %s", text)
 			}
 			if name != "long text" && !strings.Contains(text, "+ last") {
 				t.Fatal("the path to an exposed service is not drawn")
