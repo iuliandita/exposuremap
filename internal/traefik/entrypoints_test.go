@@ -49,6 +49,14 @@ func TestEntryPoints(t *testing.T) {
 				{Name: "https", Port: "443", Protocol: "tcp", TLS: true},
 			},
 		},
+		"case of a name": {
+			command: []string{"--entrypoints.Web.address=:80", "--entrypoints.web.http.redirections.entrypoint.to=websecure"},
+			want:    []graph.EntryPoint{{Name: "Web", Port: "80", Protocol: "tcp", RedirectTo: "websecure"}},
+		},
+		"one dash and the end of the flags": {
+			command: []string{"-entrypoints.web.address=:80", "--", "--entrypoints.late.address=:81"},
+			want:    []graph.EntryPoint{{Name: "web", Port: "80", Protocol: "tcp"}},
+		},
 		"options without an address": {command: []string{"--entrypoints.web.http.tls=true"}},
 	}
 	for name, test := range tests {

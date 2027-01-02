@@ -1,0 +1,97 @@
+package caddyfile_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/iuliandita/exposuremap/internal/caddyfile"
+)
+
+// The order was checked against "caddy adapt" 2.11 with generated files.
+func TestParseFollowsTheOrderInWhichCaddyAnswers(t *testing.T) {
+	const auth = "forward_auth auth:9000 {\nuri /x\n}\n"
+	tests := map[string]struct {
+		content string
+		want    []string
+	}{
+		"equal handle blocks": {
+			content: "handle /a/* {\nreverse_proxy app\n}\nhandle /a/* {\nreverse_proxy hidden\n}\nhandle /b/* {\nheader X y\n}",
+			want:    []string{"app"},
+		},
+		"equal handle blocks, first one passes on": {
+			content: "handle /a/* {\nheader X y\n}\nhandle /a/* {\nreverse_proxy app\n}",
+			want:    []string{"app"},
+		},
+		"handle that another handle passes by": {
+			content: "handle {\nreverse_proxy app\n}\nhandle /a/* {\nheader X y\n}\nreverse_proxy rest",
+			want:    []string{"app", "rest"},
+		},
+		"handle blocks that answer everything": {
+			content: "handle {\nreverse_proxy app\n}\nhandle /a/* {\nrespond ok\n}\nreverse_proxy hidden",
+			want:    []string{"app"},
+		},
+		"redirect with the same matcher": {
+			content: "reverse_proxy /old/* hidden\nredir /old/* /new 302\nreverse_proxy app",
+			want:    []string{"app"},
+		},
+		"redirect and a rewrite": {
+			content: "redir /old/* /new 302\nrewrite /x /old/x\nreverse_proxy /old/* app",
+			want:    []string{"app"},
+		},
+		"written order": {
+			content: "route {\nreverse_proxy /a/* app\nredir * /new\nhandle {\nreverse_proxy hidden\n}\n}",
+			want:    []string{"app"},
+		},
+		"written order with a rewrite": {
+			content: "route {\nredir /a/* /new\nrewrite * /a/x\nreverse_proxy /a/* app\n}",
+			want:    []string{"app"},
+		},
+		"guard in a route block": {
+			content: "route {\n" + auth + "}\nreverse_proxy app",
+			want:    []string{"app: forward_auth auth:9000"},
+		},
+		"guard in a route block below the proxy": {
+			content: "route {\nreverse_proxy /a/* app\nroute {\n" + auth + "}\nroute {\nreverse_proxy late\n}\n}",
+			want:    []string{"app", "late: forward_auth auth:9000"},
+		},
+		"guard in a handle block": {
+			content: "handle /a/* {\nabort /a/b\n}\nhandle /b/* {\nreverse_proxy b\n}\nroute {\nreverse_proxy app\n}",
+			want:    []string{"b", "app: abort for path /a/* and path /a/b"},
+		},
+		"guard of a block that answers": {
+			content: "handle /a/* {\n" + auth + "reverse_proxy a\n}\nreverse_proxy app",
+			want:    []string{"a: forward_auth auth:9000", "app"},
+		},
+		"status and body": {
+			content: "respond /a \"403\" 200\nrespond /b 403\nrespond /c \"no\" 404\nrespond /d \"4xx\"\nreverse_proxy app",
+			want:    []string{"app: respond for path /b, respond for path /c"},
+		},
+		"response handler": {
+			content: "reverse_proxy app {\n@e status 500\nhandle_response @e {\nreverse_proxy spare\n}\n}",
+			want:    []string{"app", "spare when response @e (status 500)"},
+		},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			routes, ok := caddyfile.Parse([]byte("a.test {\n" + test.content + "\n}\n"))
+			if !ok {
+				t.Fatal("Parse() rejected the file")
+			}
+			var got []string
+			for _, route := range routes {
+				text := route.Upstream
+				if strings.Contains(route.Rule, "response") {
+					text += " when " + route.Rule
+				}
+				if len(route.Guards) > 0 {
+					text += ": " + strings.Join(route.Guards, ", ")
+				}
+				got = append(got, text)
+			}
+			if !slices.Equal(got, test.want) {
+				t.Fatalf("routes = %q, want %q", got, test.want)
+			}
+		})
+	}
+}

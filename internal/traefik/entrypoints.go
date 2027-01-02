@@ -21,15 +21,20 @@ func IsProxyImage(image string) bool {
 func EntryPoints(command []string) []graph.EntryPoint {
 	byName := make(map[string]*graph.EntryPoint)
 	entry := func(name string) *graph.EntryPoint {
-		if byName[name] == nil {
-			byName[name] = &graph.EntryPoint{Name: name}
+		// Traefik ignores the case and keeps the first spelling.
+		key := strings.ToLower(name)
+		if byName[key] == nil {
+			byName[key] = &graph.EntryPoint{Name: name}
 		}
-		return byName[name]
+		return byName[key]
 	}
 	for _, argument := range command {
+		if argument == "--" {
+			break
+		}
 		flag, value, _ := strings.Cut(argument, "=")
 		keys := strings.Split(strings.ToLower(flag), ".")
-		if keys[0] != "--entrypoints" {
+		if keys[0] != "--entrypoints" && keys[0] != "-entrypoints" {
 			continue
 		}
 		if len(keys) == 1 {
