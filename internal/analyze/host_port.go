@@ -105,7 +105,13 @@ type portPair struct {
 // It tries the closest match first and never guesses between candidates.
 func pairPorts(removed, added []publishedPort) (pairs []portPair, unpairedAdded, unpairedRemoved []publishedPort) {
 	for _, similarity := range []func(graph.Binding) string{
-		func(binding graph.Binding) string { return hostScope(binding.HostIP) + "|" + binding.Published },
+		func(binding graph.Binding) string {
+			if binding.Published == "" {
+				// Two ephemeral ports are not the same host port.
+				return "ephemeral|" + bindingLabel(binding)
+			}
+			return hostScope(binding.HostIP) + "|" + binding.Published
+		},
 		func(binding graph.Binding) string { return portText(binding.Target) + "|" + binding.Published },
 		func(binding graph.Binding) string { return portText(binding.Target) + "|" + hostScope(binding.HostIP) },
 		func(binding graph.Binding) string { return portText(binding.Target) },

@@ -107,6 +107,14 @@ func TestCompareReportsHostPortChanges(t *testing.T) {
 				removed("db", "*:3306->3306/tcp"),
 			},
 		},
+		"ephemeral ports are not the same host port": {
+			base: normalizedRevision(service("db", graph.Binding{Target: 80})),
+			head: normalizedRevision(service("db", graph.Binding{Target: 5432})),
+			want: []report.Change{
+				added("db", "*:ephemeral->5432/tcp"),
+				removed("db", "*:ephemeral->80/tcp"),
+			},
+		},
 		"another protocol stays separate": {
 			base: normalizedRevision(service("db", wildcard)),
 			head: normalizedRevision(service("db", graph.Binding{Published: "3306", Target: 3306, Protocol: "udp"})),

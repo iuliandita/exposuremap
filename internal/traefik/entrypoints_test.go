@@ -27,6 +27,10 @@ func TestEntryPoints(t *testing.T) {
 				{Name: "websecure", Port: "443", Protocol: "tcp", TLS: true},
 			},
 		},
+		"certificate resolver turns TLS on": {
+			command: []string{"--entrypoints.web.address=:443", "--entrypoints.web.http.tls.certresolver=le"},
+			want:    []graph.EntryPoint{{Name: "web", Port: "443", Protocol: "tcp", TLS: true}},
+		},
 		"version 1 flags": {
 			command: []string{
 				"--entrypoints=Name:http Address::80 Redirect.EntryPoint:https",

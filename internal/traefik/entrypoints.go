@@ -37,12 +37,15 @@ func EntryPoints(command []string) []graph.EntryPoint {
 			continue
 		}
 		name := strings.Split(flag, ".")[1]
-		switch strings.Join(keys[2:], ".") {
-		case "address":
+		switch option := strings.Join(keys[2:], "."); {
+		case option == "address":
 			setAddress(entry(name), value)
-		case "http.tls":
+		case option == "http.tls":
 			entry(name).TLS = value == "" || strings.EqualFold(value, "true")
-		case "http.redirections.entrypoint.to":
+		case strings.HasPrefix(option, "http.tls."):
+			// Any TLS option, such as a certificate resolver, turns TLS on.
+			entry(name).TLS = true
+		case option == "http.redirections.entrypoint.to":
 			entry(name).RedirectTo = value
 		}
 	}
