@@ -1,0 +1,101 @@
+name: Packages
+
+# The release workflow starts this. Start it by hand to repeat a failed update.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Released tag, such as v0.2.0
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages
+
+jobs:
+  homebrew:
+    runs-on: ubuntu-26.04
+    environment: packages
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Update the formula
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/SHA256SUMS" \
+            "https://github.com/iuliandita/exposuremap/releases/download/$TAG/SHA256SUMS"
+          git clone --quiet https://github.com/iuliandita/homebrew-tap.git "$RUNNER_TEMP/tap"
+          packaging/update.sh homebrew "$RUNNER_TEMP/tap" "${TAG#v}" "$RUNNER_TEMP/SHA256SUMS"
+          git -C "$RUNNER_TEMP/tap" diff
+
+      - name: Push the formula
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          KEY: ${{ secrets.HOMEBREW_TAP_KEY }}
+          GIT_SSH_COMMAND: ssh -i ${{ runner.temp }}/key -o IdentitiesOnly=yes -o UserKnownHostsFile=${{ github.workspace }}/packaging/known_hosts
+        run: |
+          [[ -n "$KEY" ]] || { echo '::error::The HOMEBREW_TAP_KEY secret is not set.'; exit 1; }
+          (umask 077 && printf '%s\n' "$KEY" >"$RUNNER_TEMP/key")
+          cd "$RUNNER_TEMP/tap"
+          git config user.name iuliandita
+          git config user.email iulian.dita@gmail.com
+          git diff --quiet || git commit --quiet --all --message "chore(exposuremap): update to ${TAG#v}"
+          git push git@github.com:iuliandita/homebrew-tap.git HEAD:main
+
+  aur:
+    runs-on: ubuntu-26.04
+    environment: packages
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Update the package
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/SHA256SUMS" \
+            "https://github.com/iuliandita/exposuremap/releases/download/$TAG/SHA256SUMS"
+          git clone --quiet https://aur.archlinux.org/exposuremap-bin.git "$RUNNER_TEMP/aur"
+          packaging/update.sh aur "$RUNNER_TEMP/aur" "${TAG#v}" "$RUNNER_TEMP/SHA256SUMS"
+          git -C "$RUNNER_TEMP/aur" diff
+
+      - name: Build the package on Arch Linux
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          docker run --rm --env TAG --volume "$RUNNER_TEMP/aur:/aur:ro" archlinux:base-devel bash -euc '
+            useradd --create-home build
+            cp /aur/PKGBUILD /aur/.SRCINFO /home/build
+            chown build: /home/build/PKGBUILD /home/build/.SRCINFO
+            cd /home/build
+            su build -c "makepkg --printsrcinfo | diff .SRCINFO - && makepkg"
+            pacman --upgrade --noconfirm exposuremap-bin-*.pkg.tar.zst
+            [[ "$(exposuremap version)" == "exposuremap $TAG" ]]
+          '
+
+      - name: Push the package
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          KEY: ${{ secrets.AUR_KEY }}
+          GIT_SSH_COMMAND: ssh -i ${{ runner.temp }}/key -o IdentitiesOnly=yes -o UserKnownHostsFile=${{ github.workspace }}/packaging/known_hosts
+        run: |
+          [[ -n "$KEY" ]] || { echo '::error::The AUR_KEY secret is not set.'; exit 1; }
+          (umask 077 && printf '%s\n' "$KEY" >"$RUNNER_TEMP/key")
+          cd "$RUNNER_TEMP/aur"
+          git config user.name motherofmilk
+          git config user.email iulian.dita@gmail.com
+          git diff --quiet || git commit --quiet --all --message "exposuremap-bin ${TAG#v}-1"
+          git push ssh://aur@aur.archlinux.org/exposuremap-bin.git HEAD:master
