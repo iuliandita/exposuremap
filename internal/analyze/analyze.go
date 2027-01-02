@@ -13,7 +13,7 @@ import (
 
 const (
 	// RulePackVersion identifies the deterministic Compose boundary rules.
-	RulePackVersion = "compose-v10"
+	RulePackVersion = "compose-v11"
 
 	ruleNewHostPort   = "EM-COMPOSE-001"
 	ruleBindWidened   = "EM-COMPOSE-002"
@@ -205,6 +205,22 @@ func compareSensitiveCapabilities(base, head graph.Service) []report.Finding {
 			Head:        "privileged mode enabled",
 			Impact:      slices.Concat(privilegedImpact(), entryImpact(head)),
 			Remediation: "Remove privileged mode and grant only the specific capabilities required.",
+		})
+	}
+	// Privileged mode already grants every capability.
+	if gained := missingFrom(head.HostCapabilities, base.HostCapabilities); len(gained) > 0 && !base.Privileged && !head.Privileged {
+		names := strings.Join(gained, ", ")
+		result = append(result, report.Finding{
+			RuleID:      ruleSensitiveHost,
+			Title:       "Host-exposed service gained a capability that reaches the host",
+			Severity:    "high",
+			Confidence:  confidence,
+			Service:     head.Name,
+			Evidence:    "cap_add: " + names,
+			Base:        "capability not granted",
+			Head:        names + " granted",
+			Impact:      slices.Concat(capabilityImpact(gained), entryImpact(head)),
+			Remediation: "Remove the capability, or grant a narrower one that covers the need.",
 		})
 	}
 	baseMounts := make(map[string]struct{}, len(base.Mounts))

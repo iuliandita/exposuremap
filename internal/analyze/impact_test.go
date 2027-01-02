@@ -69,6 +69,17 @@ func TestCompareExplainsFindingImpact(t *testing.T) {
 				anyAddress,
 			},
 		},
+		"host capability": {
+			base: with(func(s *graph.Service) { s.Bindings = []graph.Binding{loopback} }),
+			head: with(func(s *graph.Service) {
+				s.Bindings = []graph.Binding{loopback}
+				s.HostCapabilities = []string{"SYS_ADMIN"}
+			}),
+			ruleID: ruleSensitiveHost, severity: "high", want: []string{
+				"`SYS_ADMIN` allows mounts and many other kernel administration calls. A process that runs as root in this container may be able to take over the host.",
+				loopbackOnly,
+			},
+		},
 		"data path behind a loopback port": {
 			base:   with(func(s *graph.Service) { s.Networks = nil; s.Bindings = []graph.Binding{loopback} }),
 			head:   with(func(s *graph.Service) { s.Bindings = []graph.Binding{loopback} }),
@@ -157,6 +168,36 @@ func TestBindingImpactNamesTheBoundAddresses(t *testing.T) {
 			}
 			if got := bindingImpact(bindings...); !slices.Equal(got, []string{test.want}) {
 				t.Fatalf("bindingImpact() = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+func TestCompareReportsOnlyGainedHostCapabilities(t *testing.T) {
+	service := func(privileged bool, capabilities ...string) graph.Revision {
+		return normalizedRevision(graph.Service{
+			Name: "web", Bindings: []graph.Binding{{Published: "8080", Target: 80}},
+			Privileged: privileged, HostCapabilities: capabilities,
+		})
+	}
+	tests := map[string]struct {
+		base, head graph.Revision
+		want       []string
+	}{
+		"only the new one":         {service(false, "SYS_ADMIN"), service(false, "SYS_ADMIN", "SYS_MODULE"), []string{"cap_add: SYS_MODULE"}},
+		"unchanged":                {service(false, "SYS_ADMIN"), service(false, "SYS_ADMIN"), nil},
+		"removed":                  {service(false, "SYS_ADMIN"), service(false), nil},
+		"narrower than privileged": {service(true), service(false, "SYS_ADMIN"), nil},
+		"covered by privileged":    {service(false), service(true, "SYS_ADMIN"), []string{"privileged: false -> true"}},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			var got []string
+			for _, finding := range Compare(test.base, test.head).Findings {
+				got = append(got, finding.Evidence)
+			}
+			if !slices.Equal(got, test.want) {
+				t.Fatalf("evidence = %q, want %q", got, test.want)
 			}
 		})
 	}

@@ -130,6 +130,21 @@ func privilegedImpact() []string {
 	return []string{"Privileged mode gives the container all capabilities and access to the host's devices. A compromise of this service normally means root on the host."}
 }
 
+func capabilityImpact(names []string) []string {
+	result := make([]string, 0, len(names))
+	for _, name := range names {
+		switch name {
+		case "DAC_READ_SEARCH":
+			result = append(result, "`DAC_READ_SEARCH` skips file read permissions and allows opening files by handle. A process that runs as root in this container may be able to read host files that are not mounted into it.")
+		case "SYS_ADMIN":
+			result = append(result, "`SYS_ADMIN` allows mounts and many other kernel administration calls. A process that runs as root in this container may be able to take over the host.")
+		case "SYS_MODULE":
+			result = append(result, "`SYS_MODULE` allows loading kernel modules. A process that runs as root in this container can normally take over the host.")
+		}
+	}
+	return result
+}
+
 func mountImpact(mount graph.Mount) []string {
 	source := path.Clean(mount.Source)
 	access := "read and change"
@@ -158,7 +173,7 @@ func hostControlImpact(service graph.Service) []string {
 			return mountImpact(mount)
 		}
 	}
-	return nil
+	return capabilityImpact(service.HostCapabilities)
 }
 
 func highRiskMount(mount graph.Mount) bool {
