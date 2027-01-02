@@ -153,7 +153,7 @@ func mountImpact(mount graph.Mount) []string {
 		access = "read"
 	}
 	switch {
-	case strings.HasSuffix(source, "/docker.sock") || windows == graph.WindowsDockerPipe:
+	case graph.IsDockerSocket(source) || windows == graph.WindowsDockerPipe:
 		return []string{"Access to the Docker API allows starting a container that mounts the whole host filesystem. A compromise of this service normally means root on the host. A read-only mount does not restrict API requests."}
 	case source == "/":
 		return []string{"A compromise of this service can " + access + " files across the whole host filesystem, limited only by the user the container runs as."}
@@ -184,7 +184,7 @@ func hostControlImpact(service graph.Service) []string {
 func highRiskMount(mount graph.Mount) bool {
 	windows, _ := graph.WindowsHostPath(mount.Source)
 	return windows == graph.WindowsDockerPipe || windows == graph.WindowsSystemDrive ||
-		path.Clean(mount.Source) == "/" || strings.HasSuffix(path.Clean(mount.Source), "/docker.sock")
+		path.Clean(mount.Source) == "/" || graph.IsDockerSocket(mount.Source)
 }
 
 func limitedList(items []string) string {

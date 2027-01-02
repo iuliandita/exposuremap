@@ -112,6 +112,26 @@ func TestRenderMarkdownIsStableForCompleteReport(t *testing.T) {
 	}
 }
 
+func TestRenderMarkdownKeepsValuesLiteral(t *testing.T) {
+	value := report.Complete(
+		[]report.Change{{Kind: report.ChangeProxyRouteAdded, Source: "web", Base: "none", Head: "Host(`a.test`)"}},
+		[]report.Finding{{RuleID: "EM-COMPOSE-004", Evidence: "mount /etc/``a<u> -> /x", Base: "mount absent", Head: "mount /etc/``a<u> -> /x"}},
+	)
+	var output bytes.Buffer
+	if err := report.RenderMarkdown(&output, value); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"`none` to `` Host(`a.test`) ``\n",
+		"- Evidence: ``` mount /etc/``a<u> -> /x ```\n",
+		"- Base: mount absent\n- Head: ``` mount /etc/``a<u> -> /x ```\n",
+	} {
+		if !strings.Contains(output.String(), want) {
+			t.Errorf("report = %s, want %q", output.String(), want)
+		}
+	}
+}
+
 func TestRenderMarkdownShowsIncompleteDiagnostics(t *testing.T) {
 	input := report.Incomplete("head: unsupported Compose construct: include", "base: malformed Compose file")
 

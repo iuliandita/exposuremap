@@ -106,7 +106,7 @@ func compareBindings(
 			if _, exists := baseExposures[hostExposureKey(head.Name, binding)]; exists {
 				continue
 			}
-			if replacedBinding(head.Name, base.Bindings, binding, headExposures, consumedReplacements) {
+			if replacedBinding(head, base.Bindings, binding, headExposures, consumedReplacements) {
 				continue
 			}
 			if _, exists := emittedPort[key]; exists {
@@ -160,7 +160,7 @@ func compareBindings(
 }
 
 func replacedBinding(
-	service string,
+	head graph.Service,
 	baseBindings []graph.Binding,
 	headBinding graph.Binding,
 	headExposures map[string]struct{},
@@ -171,7 +171,13 @@ func replacedBinding(
 			hostScope(baseBinding.HostIP) != hostScope(headBinding.HostIP) {
 			continue
 		}
-		key := hostExposureKey(service, baseBinding)
+		// A binding that became a wildcard in place did not move to another port.
+		if slices.ContainsFunc(head.Bindings, func(binding graph.Binding) bool {
+			return socketKey(binding) == socketKey(baseBinding) && graph.IsWildcardHost(binding.HostIP)
+		}) {
+			continue
+		}
+		key := hostExposureKey(head.Name, baseBinding)
 		if _, stillExposed := headExposures[key]; stillExposed {
 			continue
 		}

@@ -83,7 +83,7 @@ func caddyEntryNotes(head graph.Revision, service string, route graph.Route) []s
 	default:
 		notes = append(notes, name+" has no published host port.")
 	}
-	if len(sharedNetworks(proxy, target)) == 0 {
+	if len(sharedNetworks(proxy, target)) == 0 && !(proxy.HostNetwork && target.HostNetwork) {
 		notes = append(notes, name+" and `"+service+"` share no network in this file, so the route may not work.")
 	}
 	for _, other := range head.Services {

@@ -66,6 +66,9 @@ func entryPointIndex(revision graph.Revision, renamed map[string]string) map[rou
 
 func entryPointLabel(entry graph.EntryPoint) string {
 	label := "entrypoint " + entry.Name + " on port " + entry.Port + "/" + entry.Protocol
+	if entry.Loopback {
+		label += "; loopback only"
+	}
 	if entry.TLS {
 		label += "; TLS"
 	}
@@ -78,6 +81,12 @@ func entryPointLabel(entry graph.EntryPoint) string {
 // publishedEntryPoint says where a proxy listener can be reached.
 func publishedEntryPoint(configured configuredEntryPoint) string {
 	subject := "Entrypoint `" + plainCode(configured.entry.Name) + "` of `" + configured.source.Name + "`"
+	if configured.entry.Loopback {
+		if configured.source.HostNetwork {
+			return subject + " listens only on the loopback address of the host"
+		}
+		return subject + " listens only on the loopback address inside its container, which a published port does not reach"
+	}
 	if configured.source.HostNetwork {
 		return subject + " listens directly on the host"
 	}

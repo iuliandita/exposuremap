@@ -21,6 +21,9 @@ func compareSharedNetworks(base, head graph.Revision) []report.Change {
 			continue
 		}
 		note := "`" + name + "` no longer shares localhost or published ports with `" + old.NetworkOwner + "`."
+		if service.HostNetwork && after[canonicalServiceName(old.NetworkOwner, renamed)].HostNetwork {
+			note = "`" + name + "` and `" + old.NetworkOwner + "` both use the host network, so they still share localhost."
+		}
 		if service.NetworkOwner != "" {
 			note = joinNotes(sharedNetworkNotes(service), hostControlImpact(service))
 		}
@@ -28,6 +31,14 @@ func compareSharedNetworks(base, head graph.Revision) []report.Change {
 			Kind: report.ChangeSharedNetwork, Source: name,
 			Base: networkLabel(old, existed), Head: networkLabel(service, true), Note: note,
 		})
+	}
+	for name, old := range before {
+		if _, exists := after[name]; !exists && old.NetworkOwner != "" {
+			changes = append(changes, report.Change{
+				Kind: report.ChangeSharedNetwork, Source: old.Name,
+				Base: networkLabel(old, true), Head: networkLabel(old, false),
+			})
+		}
 	}
 	return changes
 }
