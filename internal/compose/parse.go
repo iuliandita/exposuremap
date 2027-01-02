@@ -66,6 +66,9 @@ func parseProjectDetails(
 	if field != "" {
 		return graph.Revision{}, nil, nil, incomplete("parse compose file: unresolved boundary interpolation in %s", field)
 	}
+	if field := missingRequiredVariable(model, lookup); field != "" {
+		return graph.Revision{}, nil, nil, incomplete("parse compose file: required variable has no value in %s", field)
+	}
 	symbolicPorts, ok := allocateSymbolicPorts(model, content, symbolicVariables, lookup)
 	if !ok {
 		return graph.Revision{}, nil, nil, incomplete("parse compose file: too many symbolic published ports")
@@ -82,6 +85,7 @@ func parseProjectDetails(
 	}
 	normalizedOptions := func(normalized *loader.Options) {
 		options(normalized)
+		normalized.Interpolate.Substitute = substituteMissingRequired
 		normalized.Interpolate.LookupValue = func(variable string) (string, bool) {
 			value, exists := symbolicValues[variable]
 			return value, exists
