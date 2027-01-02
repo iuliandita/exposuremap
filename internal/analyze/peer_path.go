@@ -1,6 +1,8 @@
 package analyze
 
 import (
+	"slices"
+
 	"github.com/iuliandita/exposuremap/internal/graph"
 	"github.com/iuliandita/exposuremap/internal/report"
 )
@@ -14,6 +16,8 @@ type peerPath struct {
 	source  string
 	network string
 	target  string
+	// shared lists every network of the pair, network is the first of them.
+	shared []string
 }
 
 func comparePeerPaths(base, head graph.Revision) []report.Change {
@@ -57,7 +61,14 @@ func comparePeerPaths(base, head graph.Revision) []report.Change {
 		}
 		if after, exists := headShared[pair]; exists {
 			change.Kind = report.ChangePeerPathUnexposed
-			change.Head = after.source + " and " + after.target + " still share " + after.network +
+			verb, network := " now share ", after.network
+			for _, kept := range after.shared {
+				if slices.Contains(path.shared, kept) {
+					verb, network = " still share ", kept
+					break
+				}
+			}
+			change.Head = after.source + " and " + after.target + verb + network +
 				", but " + after.source + " is no longer host-exposed"
 		}
 		changes = append(changes, change)
@@ -112,7 +123,7 @@ func peerPathIndex(revision graph.Revision, renamed map[string]string, exposedOn
 				source: canonicalServiceName(source.Name, renamed),
 				target: canonicalServiceName(target.Name, renamed),
 			}
-			result[pair] = peerPath{source: source.Name, network: networks[0], target: target.Name}
+			result[pair] = peerPath{source: source.Name, network: networks[0], target: target.Name, shared: networks}
 		}
 	}
 	return result

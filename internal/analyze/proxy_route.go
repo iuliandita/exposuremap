@@ -9,7 +9,9 @@ import (
 
 type routeKey struct {
 	service string
-	router  string
+	// proxy tells apart two proxies that serve the same route.
+	proxy  string
+	router string
 }
 
 type declaredRoute struct {
@@ -83,7 +85,7 @@ func proxyRouteIndex(revision graph.Revision, renamed map[string]string, unread 
 			if unread[canonicalServiceName(route.Proxy, renamed)] {
 				continue
 			}
-			key := routeKey{service: canonicalServiceName(service.Name, renamed), router: route.Router}
+			key := routeKey{service: canonicalServiceName(service.Name, renamed), proxy: canonicalServiceName(route.Proxy, renamed), router: route.Router}
 			result[key] = declaredRoute{source: service.Name, label: routeLabel(route), route: route}
 		}
 	}

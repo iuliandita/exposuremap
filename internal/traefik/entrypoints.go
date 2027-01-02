@@ -82,6 +82,10 @@ func setAddress(entry *graph.EntryPoint, address string) {
 	if found {
 		entry.Protocol = strings.ToLower(protocol)
 	}
+	if separator := strings.LastIndexByte(address, ':'); separator >= 0 {
+		host := address[:separator]
+		entry.Loopback = host == "localhost" || graph.IsLoopbackHost(host)
+	}
 	// An unresolved "${PORT:-80}" contains a colon of its own.
 	if variable := strings.Index(address, "${"); variable >= 0 {
 		entry.Port = address[variable:]

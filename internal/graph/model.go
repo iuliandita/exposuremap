@@ -69,10 +69,12 @@ type Route struct {
 
 // EntryPoint is one listener of a proxy. Port keeps an unresolved variable as written.
 type EntryPoint struct {
-	Name       string `json:"name"`
-	Port       string `json:"port"`
-	Protocol   string `json:"protocol"`
-	TLS        bool   `json:"tls,omitempty"`
+	Name     string `json:"name"`
+	Port     string `json:"port"`
+	Protocol string `json:"protocol"`
+	TLS      bool   `json:"tls,omitempty"`
+	// Loopback means that only the network namespace of the proxy can connect.
+	Loopback   bool   `json:"loopback,omitempty"`
 	RedirectTo string `json:"redirect_to,omitempty"`
 }
 
@@ -223,6 +225,12 @@ func WindowsHostPath(source string) (string, bool) {
 	return slashed[:2] + path.Clean("/"+slashed[2:]), true
 }
 
+// IsDockerSocket reports whether a bind source is the socket of the Docker API.
+func IsDockerSocket(source string) bool {
+	cleaned := path.Clean(source)
+	return cleaned == "/run/docker.sock" || cleaned == "/var/run/docker.sock"
+}
+
 // IsSensitiveHostPath reports whether a bind source directly exposes a sensitive host path.
 func IsSensitiveHostPath(source string) bool {
 	if windows, ok := WindowsHostPath(source); ok {
@@ -233,7 +241,7 @@ func IsSensitiveHostPath(source string) bool {
 		return false
 	}
 	cleaned := path.Clean(source)
-	if cleaned == "/" || cleaned == "/run/docker.sock" || cleaned == "/var/run/docker.sock" {
+	if cleaned == "/" || IsDockerSocket(cleaned) {
 		return true
 	}
 	for _, directory := range []string{"/etc", "/proc", "/sys"} {

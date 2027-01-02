@@ -31,6 +31,14 @@ func TestEntryPoints(t *testing.T) {
 			command: []string{"--entrypoints.web.address=:443", "--entrypoints.web.http.tls.certresolver=le"},
 			want:    []graph.EntryPoint{{Name: "web", Port: "443", Protocol: "tcp", TLS: true}},
 		},
+		"loopback listener": {
+			command: []string{"--entrypoints.a.address=127.0.0.1:8080", "--entrypoints.b.address=[::1]:8081", "--entrypoints.c.address=[::]:8082"},
+			want: []graph.EntryPoint{
+				{Name: "a", Port: "8080", Protocol: "tcp", Loopback: true},
+				{Name: "b", Port: "8081", Protocol: "tcp", Loopback: true},
+				{Name: "c", Port: "8082", Protocol: "tcp"},
+			},
+		},
 		"version 1 flags": {
 			command: []string{
 				"--entrypoints=Name:http Address::80 Redirect.EntryPoint:https",

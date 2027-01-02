@@ -51,7 +51,7 @@ func RenderMarkdown(writer io.Writer, value Report) error {
 			if change.Target == "" {
 				fmt.Fprintf(
 					&output,
-					"- `%s`: `%s`: `%s` to `%s`\n",
+					"- %s: %s: %s to %s\n",
 					inlineCode(string(change.Kind)),
 					inlineCode(change.Source),
 					inlineCode(change.Base),
@@ -62,18 +62,12 @@ func RenderMarkdown(writer io.Writer, value Report) error {
 				}
 				continue
 			}
-			format := "- `%s`: `%s -> %s -> %s`\n"
+			arrow := " -> "
 			if change.Kind == ChangeInternalPathAdded || change.Kind == ChangeInternalPathRemoved {
-				format = "- `%s`: `%s <-> %s <-> %s`\n"
+				arrow = " <-> "
 			}
-			fmt.Fprintf(
-				&output,
-				format,
-				inlineCode(string(change.Kind)),
-				inlineCode(change.Source),
-				inlineCode(change.Network),
-				inlineCode(change.Target),
-			)
+			fmt.Fprintf(&output, "- %s: %s\n", inlineCode(string(change.Kind)),
+				inlineCode(change.Source+arrow+change.Network+arrow+change.Target))
 		}
 	}
 
@@ -88,12 +82,12 @@ func RenderMarkdown(writer io.Writer, value Report) error {
 	} else {
 		for _, finding := range value.Findings {
 			fmt.Fprintf(&output, "\n## %s: %s\n\n", singleLine(finding.RuleID), singleLine(finding.Title))
-			fmt.Fprintf(&output, "- Severity: `%s`\n", inlineCode(finding.Severity))
-			fmt.Fprintf(&output, "- Confidence: `%s`\n", inlineCode(finding.Confidence))
-			fmt.Fprintf(&output, "- Service: `%s`\n", inlineCode(finding.Service))
-			fmt.Fprintf(&output, "- Evidence: `%s`\n", inlineCode(finding.Evidence))
-			fmt.Fprintf(&output, "- Base: %s\n", singleLine(finding.Base))
-			fmt.Fprintf(&output, "- Head: %s\n", singleLine(finding.Head))
+			fmt.Fprintf(&output, "- Severity: %s\n", inlineCode(finding.Severity))
+			fmt.Fprintf(&output, "- Confidence: %s\n", inlineCode(finding.Confidence))
+			fmt.Fprintf(&output, "- Service: %s\n", inlineCode(finding.Service))
+			fmt.Fprintf(&output, "- Evidence: %s\n", inlineCode(finding.Evidence))
+			fmt.Fprintf(&output, "- Base: %s\n", evidenceText(finding, finding.Base))
+			fmt.Fprintf(&output, "- Head: %s\n", evidenceText(finding, finding.Head))
 			if len(finding.Impact) > 0 {
 				fmt.Fprint(&output, "\n### Impact\n\n")
 				for _, impact := range finding.Impact {
@@ -127,8 +121,33 @@ func normalizedReport(value Report) Report {
 	return value
 }
 
+// evidenceText shows a value from the files as code. The other texts are fixed
+// sentences.
+func evidenceText(finding Finding, text string) string {
+	if strings.Contains(finding.Evidence, text) {
+		return inlineCode(text)
+	}
+	return singleLine(text)
+}
+
+// inlineCode returns a code span that shows the value as it is. The delimiter is
+// longer than any run of backticks inside.
 func inlineCode(value string) string {
-	return strings.ReplaceAll(singleLine(value), "`", "'")
+	value = singleLine(value)
+	longest, run := 0, 0
+	for _, character := range value {
+		if character != '`' {
+			run = 0
+			continue
+		}
+		run++
+		longest = max(longest, run)
+	}
+	delimiter := strings.Repeat("`", longest+1)
+	if longest > 0 {
+		value = " " + value + " "
+	}
+	return delimiter + value + delimiter
 }
 
 func singleLine(value string) string {

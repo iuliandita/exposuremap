@@ -54,6 +54,10 @@ func TestCompareReportsSharedNetworkChanges(t *testing.T) {
 			want: []report.Change{{Kind: report.ChangeSharedNetwork, Source: "app", Base: joined, Head: own,
 				Note: "`app` no longer shares localhost or published ports with `vpn`."}},
 		},
+		"removed": {
+			base: normalizedRevision(vpn, app), head: normalizedRevision(vpn),
+			want: []report.Change{{Kind: report.ChangeSharedNetwork, Source: "app", Base: joined, Head: "service absent"}},
+		},
 		"added with its owner": {
 			base: normalizedRevision(vpn), head: normalizedRevision(vpn, app),
 			want: []report.Change{{Kind: report.ChangeSharedNetwork, Source: "app", Base: "service absent", Head: joined,

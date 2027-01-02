@@ -136,7 +136,10 @@ func SortChanges(changes []Change) []Change {
 		if value := cmp.Compare(left.Base, right.Base); value != 0 {
 			return value
 		}
-		return cmp.Compare(left.Head, right.Head)
+		if value := cmp.Compare(left.Head, right.Head); value != 0 {
+			return value
+		}
+		return cmp.Compare(left.Note, right.Note)
 	})
 	return result
 }
