@@ -1,8 +1,29 @@
 # ExposureMap
 
-ExposureMap compares two revisions of container configuration and explains changes to reachability and compromise blast radius.
+**See what a Docker Compose change opens up before you merge it.**
 
-The project is an early prototype. It has a warning-only, bounded Docker Compose project analyzer plus a public corpus and independent-review workflow used to measure completeness, precision, and report usefulness.
+Compose diffs are easy to misread. Changing `127.0.0.1:5432:5432` to `5432:5432` looks like a tidy-up, but it binds your database to every interface of the host. Adding a service to a second network or mounting the Docker socket can look just as harmless.
+
+ExposureMap compares the old and new versions and explains the effect: which services are now exposed, what each one can reach, and how far a compromise could spread. It also follows Traefik labels and mounted Caddyfiles, so it sees routes through your proxy and not only published ports.
+
+For the port change above, it reports:
+
+```text
+EM-COMPOSE-002: Host binding widened from loopback
+Service:  db
+Evidence: 127.0.0.1:5432->5432/tcp -> *:5432->5432/tcp
+Impact:   The port is bound on all host interfaces. Other machines may be able to connect, [...]
+          If `db` is compromised, it can connect to 1 service on a shared network: `app`.
+```
+
+Why use it:
+
+- **It reviews the change, not the whole setup.** You see what a pull request made worse, not a list of everything that could be better.
+- **It is easy to try.** Add the [GitHub Action](#github-action), or [install](#install) a single binary. There is no account or server.
+- **It is safe to run.** It only reads files. It never starts containers or runs your code, and it sends no telemetry.
+- **It is honest about gaps.** The same input always gives the same report, and no AI is involved. What it cannot work out is reported as incomplete, never as a pass.
+
+It does not check your live firewall or DNS, scan images for vulnerabilities, or read Kubernetes files. It is a `v0.x` prerelease, so it warns and never blocks a merge.
 
 ## The review question
 
