@@ -115,7 +115,7 @@ func Normalize(revision Revision) Revision {
 		}
 		for index := range normalized.Mounts {
 			normalized.Mounts[index].Type = strings.ToLower(normalized.Mounts[index].Type)
-			normalized.Mounts[index].Sensitive = normalized.Mounts[index].Type == "bind" &&
+			normalized.Mounts[index].Sensitive = slices.Contains([]string{"bind", "npipe"}, normalized.Mounts[index].Type) &&
 				IsSensitiveHostPath(normalized.Mounts[index].Source)
 		}
 		slices.SortFunc(normalized.Bindings, compareBinding)
@@ -198,8 +198,32 @@ func capabilityNames(values []string) []string {
 	return result
 }
 
+// Windows host paths with the same weight as the Docker socket and the root directory.
+const (
+	WindowsDockerPipe  = "//./pipe/docker_engine"
+	WindowsSystemDrive = "c:/"
+)
+
+// WindowsHostPath returns a drive path or named pipe in lower case with forward
+// slashes. It works on every platform, so that reports do not depend on it.
+func WindowsHostPath(source string) (string, bool) {
+	slashed := strings.ToLower(strings.ReplaceAll(source, `\`, "/"))
+	if name, ok := strings.CutPrefix(slashed, "//./pipe/"); ok {
+		return "//./pipe/" + name, true
+	}
+	if len(slashed) < 2 || slashed[0] < 'a' || slashed[0] > 'z' || slashed[1] != ':' ||
+		len(slashed) > 2 && slashed[2] != '/' {
+		return "", false
+	}
+	return slashed[:2] + path.Clean("/"+slashed[2:]), true
+}
+
 // IsSensitiveHostPath reports whether a bind source directly exposes a sensitive host path.
 func IsSensitiveHostPath(source string) bool {
+	if windows, ok := WindowsHostPath(source); ok {
+		return windows == WindowsDockerPipe || windows == WindowsSystemDrive ||
+			windows == "c:/windows" || strings.HasPrefix(windows, "c:/windows/")
+	}
 	if !strings.HasPrefix(source, "/") {
 		return false
 	}

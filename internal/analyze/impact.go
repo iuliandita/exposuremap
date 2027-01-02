@@ -147,15 +147,20 @@ func capabilityImpact(names []string) []string {
 
 func mountImpact(mount graph.Mount) []string {
 	source := path.Clean(mount.Source)
+	windows, onWindows := graph.WindowsHostPath(mount.Source)
 	access := "read and change"
 	if mount.ReadOnly {
 		access = "read"
 	}
 	switch {
-	case strings.HasSuffix(source, "/docker.sock"):
+	case strings.HasSuffix(source, "/docker.sock") || windows == graph.WindowsDockerPipe:
 		return []string{"Access to the Docker API allows starting a container that mounts the whole host filesystem. A compromise of this service normally means root on the host. A read-only mount does not restrict API requests."}
 	case source == "/":
 		return []string{"A compromise of this service can " + access + " files across the whole host filesystem, limited only by the user the container runs as."}
+	case windows == graph.WindowsSystemDrive:
+		return []string{"A compromise of this service can " + access + " files across the whole `C:` drive of the host, limited only by the user the container runs as."}
+	case onWindows:
+		return []string{"A compromise of this service can " + access + " the mounted host files under `C:\\Windows`, limited only by the user the container runs as."}
 	default:
 		directory := "/" + strings.SplitN(source, "/", 3)[1]
 		return []string{"A compromise of this service can " + access + " the mounted host files under `" + directory + "`, limited only by the user the container runs as."}
@@ -177,7 +182,9 @@ func hostControlImpact(service graph.Service) []string {
 }
 
 func highRiskMount(mount graph.Mount) bool {
-	return mount.Source == "/" || strings.HasSuffix(mount.Source, "/docker.sock")
+	windows, _ := graph.WindowsHostPath(mount.Source)
+	return windows == graph.WindowsDockerPipe || windows == graph.WindowsSystemDrive ||
+		mount.Source == "/" || strings.HasSuffix(mount.Source, "/docker.sock")
 }
 
 func limitedList(items []string) string {

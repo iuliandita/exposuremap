@@ -2,6 +2,7 @@ package analyze
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/iuliandita/exposuremap/internal/graph"
@@ -198,6 +199,39 @@ func TestCompareReportsOnlyGainedHostCapabilities(t *testing.T) {
 			}
 			if !slices.Equal(got, test.want) {
 				t.Fatalf("evidence = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+func TestCompareReportsWindowsHostMounts(t *testing.T) {
+	tests := map[string]struct {
+		mount    graph.Mount
+		severity string
+		impact   string
+	}{
+		"docker pipe":        {graph.Mount{Type: "npipe", Source: `\\.\pipe\docker_engine`}, "high", "Access to the Docker API"},
+		"docker pipe, slash": {graph.Mount{Type: "bind", Source: "//./pipe/docker_engine"}, "high", "Access to the Docker API"},
+		"system drive":       {graph.Mount{Type: "bind", Source: `C:\`}, "high", "A compromise of this service can read and change files across the whole `C:` drive"},
+		"windows directory":  {graph.Mount{Type: "bind", Source: "c:/Windows/System32"}, "medium", "A compromise of this service can read and change the mounted host files under `C:\\Windows`"},
+		"project directory":  {graph.Mount{Type: "bind", Source: `C:\Users\me\app`}, "", ""},
+		"parent directory":   {graph.Mount{Type: "bind", Source: `C:\app\..\`}, "high", "A compromise of this service can read and change files across the whole `C:` drive"},
+		"other pipe":         {graph.Mount{Type: "npipe", Source: `\\.\pipe\other`}, "", ""},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			web := graph.Service{Name: "web", Bindings: []graph.Binding{{Published: "8080", Target: 80}}}
+			mounted := web
+			mounted.Mounts = []graph.Mount{test.mount}
+			findings := Compare(normalizedRevision(web), normalizedRevision(mounted)).Findings
+			if test.severity == "" {
+				if len(findings) != 0 {
+					t.Fatalf("findings = %#v, want none", findings)
+				}
+				return
+			}
+			if len(findings) != 1 || findings[0].Severity != test.severity || !strings.HasPrefix(findings[0].Impact[0], test.impact) {
+				t.Fatalf("findings = %#v, want %s with impact %q", findings, test.severity, test.impact)
 			}
 		})
 	}
