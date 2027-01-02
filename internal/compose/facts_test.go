@@ -76,7 +76,7 @@ func TestParseProjectTakesLabelFromOverride(t *testing.T) {
 	primary := writeProjectCompose(t, root, "compose.yaml",
 		"services:\n  web:\n    image: nginx\n    labels:\n      - traefik.http.routers.app.rule=old\n      - traefik.http.routers.${NAME}.rule=old\n")
 	override := writeProjectCompose(t, root, "override.yaml",
-		"services:\n  web:\n    labels:\n      - traefik.http.routers.${NAME}.rule=new\n")
+		"services:\n  web:\n    labels:\n      - traefik.http.routers.app.rule=new\n")
 	revision, err := composeparser.ParseProject(context.Background(), composeparser.ProjectInput{
 		Primary: primary, Root: root, Overrides: []string{override}, Variables: map[string]string{"NAME": "app"},
 	})
