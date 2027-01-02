@@ -51,6 +51,27 @@ func TestRoutes(t *testing.T) {
 				{Router: "frontend/admin", Rule: "Host:b.example"},
 			},
 		},
+		"case of a router name": {
+			labels: map[string]string{"traefik.http.routers.App.rule": "Host(`a.example`)", "traefik.http.routers.app.entrypoints": "web"},
+			want:   []graph.Route{{Router: "http/App", Rule: "Host(`a.example`)", EntryPoints: []string{"web"}}},
+		},
+		"dot in a router name": {labels: map[string]string{"traefik.http.routers.app.main.rule": "Host(`a.example`)"}},
+		"nested option": {
+			labels: map[string]string{"traefik.http.routers.app.tls.certresolver": "le"},
+			want:   []graph.Route{{Router: "http/app", Rule: "default rule"}},
+		},
+		"enabled by the last spelling": {
+			labels: map[string]string{"traefik.ENABLE": "false", "traefik.enable": "true", "traefik.udp.routers.dns.service": "dns"},
+			want:   []graph.Route{{Router: "udp/dns", Rule: "all traffic"}},
+		},
+		"enable is no boolean": {
+			labels: map[string]string{"traefik.enable": "no", "traefik.http.routers.app.rule": "Host(`a.example`)", "traefik.frontend.rule": "Host:a.example"},
+			want:   []graph.Route{{Router: "frontend", Rule: "Host:a.example"}},
+		},
+		"enable is unresolved": {
+			labels: map[string]string{"traefik.enable": "${ENABLE}", "traefik.udp.routers.dns.service": "dns"},
+			want:   []graph.Route{{Router: "udp/dns", Rule: "all traffic"}},
+		},
 		"disabled": {
 			labels: map[string]string{"traefik.enable": "false", "traefik.http.routers.app.rule": "Host(`a.example`)"},
 		},

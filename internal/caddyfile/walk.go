@@ -4,6 +4,7 @@ import (
 	"maps"
 	"net"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -23,40 +24,59 @@ type walker struct {
 // walk collects the proxies of one block. Inside a route block directives run
 // as written, so only guards above a proxy protect it.
 func (walker *walker) walk(block []directive, current scope, literal bool) bool {
-	current.matchers = maps.Clone(current.matchers)
-	for _, item := range block {
-		if strings.HasPrefix(item.name, "@") {
-			current.matchers[item.name] = matcherText(item)
+	current.matchers = withMatchers(block, current.matchers)
+	hidden := unreachable(block, literal)
+	// What runs before the handle blocks, the route blocks, and the proxies.
+	handles, routes, direct := slices.Clone(current.guards), slices.Clone(current.guards), slices.Clone(current.guards)
+	// Only one of several handle blocks runs, so a guard that one of them passes
+	// on does not protect the next.
+	passOn := func(item directive) {
+		passed := passedGuards(item, current.matchers)
+		direct = append(direct, passed...)
+		if isHandle(item) || literal {
+			routes = append(routes, passed...)
+		}
+		if literal && !isHandle(item) {
+			handles = append(handles, passed...)
 		}
 	}
-	nested, direct := slices.Clone(current.guards), slices.Clone(current.guards)
 	if !literal {
 		for _, item := range block {
 			guard := guardText(item, current.matchers)
 			if slices.Contains(sortedGuards, item.name) {
-				nested = append(nested, guard)
+				handles, routes = append(handles, guard), append(routes, guard)
 			}
 			if guard != "" {
 				direct = append(direct, guard)
 			}
+			passOn(item)
 		}
 	}
-	for _, item := range block {
+	for index, item := range block {
 		if literal {
 			if guard := guardText(item, current.matchers); guard != "" {
-				nested, direct = append(nested, guard), append(direct, guard)
+				handles, routes, direct = append(handles, guard), append(routes, guard), append(direct, guard)
 			}
 		}
 		// A variable in this place could be any directive.
 		if item.name == "invoke" || strings.HasPrefix(item.name, "{") {
 			return false
 		}
+		if hidden[index] {
+			continue
+		}
 		switch item.name {
 		case "handle", "handle_path", "route":
 			inner := current.match(item, current.matchers)
-			inner.guards = slices.Clone(nested)
+			inner.guards = slices.Clone(handles)
+			if item.name == "route" {
+				inner.guards = slices.Clone(routes)
+			}
 			if !walker.walk(item.block, inner, item.name == "route") {
 				return false
+			}
+			if literal {
+				passOn(item)
 			}
 		case "reverse_proxy", "php_fastcgi":
 			inner := current.match(item, current.matchers)
@@ -66,6 +86,17 @@ func (walker *walker) walk(block []directive, current scope, literal bool) bool 
 		}
 	}
 	return true
+}
+
+func withMatchers(block []directive, matchers map[string]string) map[string]string {
+	result := make(map[string]string)
+	maps.Copy(result, matchers)
+	for _, item := range block {
+		if strings.HasPrefix(item.name, "@") {
+			result[item.name] = matcherText(item)
+		}
+	}
+	return result
 }
 
 func (walker *walker) proxy(item directive, current scope, guards []string) bool {
@@ -99,6 +130,28 @@ func (walker *walker) proxy(item directive, current scope, guards []string) bool
 		walker.routes = append(walker.routes, Route{
 			Site: walker.site, Path: strings.Join(current.paths, " "), Rule: rule, Upstream: host, Guards: slices.Clone(guards),
 		})
+	}
+	return walker.responses(item, current, guards)
+}
+
+// responses collects the proxies that take over after an upstream has answered.
+func (walker *walker) responses(item directive, current scope, guards []string) bool {
+	matchers := withMatchers(item.block, nil)
+	for _, option := range item.block {
+		if option.name != "handle_response" {
+			continue
+		}
+		inner := current.match(option, matchers)
+		inner.guards = guards
+		inner.paths = slices.Insert(inner.paths, len(current.paths), "handle_response")
+		rule := "any response"
+		if len(inner.rules) > len(current.rules) {
+			rule = "response " + inner.rules[len(current.rules)]
+		}
+		inner.rules = append(slices.Clone(current.rules), rule)
+		if !walker.walk(option.block, inner, false) {
+			return false
+		}
 	}
 	return true
 }
@@ -149,8 +202,9 @@ func matcher(item directive, matchers map[string]string) (rule string, matched b
 	return "", false
 }
 
-// guardText describes a directive that can reject requests, or returns "".
-func guardText(item directive, matchers map[string]string) string {
+// guardText describes a directive that can reject requests, or returns "". The
+// outer rules are those of the blocks around it.
+func guardText(item directive, matchers map[string]string, outer ...string) string {
 	rule, matched := matcher(item, matchers)
 	rest := item.args
 	if matched {
@@ -167,27 +221,37 @@ func guardText(item directive, matchers map[string]string) string {
 		}
 	case "abort", "error":
 	case "respond":
-		if !slices.ContainsFunc(slices.Concat(rest, statusArguments(item)), func(argument token) bool {
-			return len(argument.text) == 3 && argument.text[0] == '4'
-		}) {
+		if status := respondStatus(item, rest); len(status) != 3 || status[0] != '4' {
 			return ""
 		}
 	default:
 		return ""
 	}
 	if rule != "" {
-		name += " for " + rule
+		outer = append(slices.Clone(outer), rule)
+	}
+	if len(outer) > 0 {
+		name += " for " + strings.Join(outer, " and ")
 	}
 	return name
 }
 
-func statusArguments(item directive) []token {
+// respondStatus returns the status code. A single argument is the code when it
+// is a number of three digits, and the body otherwise.
+func respondStatus(item directive, arguments []token) string {
+	status := ""
+	if len(arguments) > 0 {
+		status = arguments[len(arguments)-1].text
+	}
+	if _, err := strconv.Atoi(status); err != nil {
+		status = ""
+	}
 	for _, option := range item.block {
-		if option.name == "status" {
-			return option.args
+		if option.name == "status" && len(option.args) > 0 {
+			status = option.args[0].text
 		}
 	}
-	return nil
+	return status
 }
 
 func matcherText(item directive) string {

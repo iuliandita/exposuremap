@@ -106,6 +106,7 @@ func parseProjectDetails(
 
 	revision := graph.Revision{Complete: true, Services: make([]graph.Service, 0, len(project.Services))}
 	networks := networkLabels(model, project, lookup)
+	dropUnresolvedContent(model, project, lookup)
 	for _, serviceName := range project.ServiceNames() {
 		service := project.Services[serviceName]
 		mounts, known := serviceMounts(project, service)

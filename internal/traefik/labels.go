@@ -16,11 +16,14 @@ import (
 func Routes(labels map[string]string) []graph.Route {
 	byRouter := make(map[string]*graph.Route)
 	route := func(router, rule string) *graph.Route {
-		if byRouter[router] == nil {
-			byRouter[router] = &graph.Route{Router: router, Rule: rule}
+		// Traefik ignores the case and keeps the first spelling.
+		key := strings.ToLower(router)
+		if byRouter[key] == nil {
+			byRouter[key] = &graph.Route{Router: router, Rule: rule}
 		}
-		return byRouter[router]
+		return byRouter[key]
 	}
+	enable := ""
 	// Sorted, because labels that differ only in case set the same option.
 	for _, label := range slices.Sorted(maps.Keys(labels)) {
 		value := labels[label]
@@ -29,10 +32,12 @@ func Routes(labels map[string]string) []graph.Route {
 		switch {
 		case keys[0] != "traefik":
 		case len(keys) == 2 && keys[1] == "enable":
-			if enabled, err := strconv.ParseBool(value); err == nil && !enabled {
-				return nil
-			}
+			enable = value
 		case len(keys) >= 5 && keys[2] == "routers" && slices.Contains([]string{"http", "tcp", "udp"}, keys[1]):
+			// Traefik rejects a router name with a dot, so this is no option.
+			if len(keys) > 5 && keys[4] != "tls" && keys[4] != "observability" {
+				continue
+			}
 			defaultRule := "default rule"
 			if keys[1] == "udp" {
 				defaultRule = "all traffic"
@@ -56,8 +61,17 @@ func Routes(labels map[string]string) []graph.Route {
 			route("frontend/"+parts[1], "").Rule = value
 		}
 	}
+	enabled, err := strconv.ParseBool(enable)
+	if err == nil && !enabled {
+		return nil
+	}
+	// From version 2 on, Traefik skips a container whose value is no boolean.
+	invalid := err != nil && enable != "" && !strings.Contains(enable, "$")
 	var routes []graph.Route
 	for _, current := range byRouter {
+		if invalid && !strings.HasPrefix(current.Router, "frontend") {
+			continue
+		}
 		routes = append(routes, *current)
 	}
 	slices.SortFunc(routes, func(left, right graph.Route) int { return cmp.Compare(left.Router, right.Router) })
