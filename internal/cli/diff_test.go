@@ -409,3 +409,46 @@ func TestRunPrintsVersion(t *testing.T) {
 		t.Fatalf("Run() = %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
 	}
 }
+
+func TestRunShowsHelpForEveryCommand(t *testing.T) {
+	for _, args := range [][]string{
+		{"diff", "--help"}, {"diff", "-h"}, {"benchmark", "--help"}, {"benchmark", "help"},
+		{"benchmark", "validate", "--help"}, {"benchmark", "score", "-h"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := cli.Run(args, &stdout, &stderr); code != 0 || !strings.Contains(strings.ToLower(stdout.String()+stderr.String()), "usage") {
+			t.Errorf("Run(%q) code = %d, stdout = %q, stderr = %q", args, code, stdout.String(), stderr.String())
+		}
+	}
+}
+
+func TestRunDiffNamesTheInputThatIsWrong(t *testing.T) {
+	directory := t.TempDir()
+	good := writeCLICompose(t, directory, "good.yaml", "services: {}\n")
+	values := writeCLICompose(t, directory, "values.yml", "schema_version: 1\nvariables:\n  common:\n    SECRET: 12\n")
+	keys := writeCLICompose(t, directory, "keys.yml", "schema_version: 1\nvariables: {}\nSECRET: x\n")
+	tests := map[string]struct {
+		args []string
+		want string
+	}{
+		"missing primary":     {args: []string{"--head", filepath.Join(directory, "none")}, want: "head: prepare Compose project: invalid Compose input: the Compose file does not exist"},
+		"missing override":    {args: []string{"--head", good, "--head-override", good, "--head-override", filepath.Join(directory, "none")}, want: "override 2 does not exist"},
+		"directory":           {args: []string{"--head", good, "--head-root", directory, "--head-override", directory + "/sub"}, want: "override 1 is not a regular file"},
+		"extra argument":      {args: []string{"--head", good, "more"}, want: `does not take the argument "more"`},
+		"context value":       {args: []string{"--head", good, "--context", values}, want: "at line 4: use only known keys, and strings"},
+		"unknown context key": {args: []string{"--head", good, "--context", keys}, want: "at line 3: use only known keys"},
+	}
+	if err := os.Mkdir(filepath.Join(directory, "sub"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			cli.Run(append([]string{"diff", "--base", good}, test.args...), &stdout, &stderr)
+			output := strings.ReplaceAll(stdout.String()+stderr.String(), `\"`, `"`)
+			if !strings.Contains(output, test.want) || strings.Contains(output, directory) || strings.Contains(output, "SECRET") {
+				t.Fatalf("output = %s, want %q and no path or key", output, test.want)
+			}
+		})
+	}
+}

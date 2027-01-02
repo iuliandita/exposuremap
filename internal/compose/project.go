@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -82,10 +83,11 @@ func ParseProject(ctx context.Context, input ProjectInput) (returnRevision graph
 	}()
 
 	configFiles := make([]types.ConfigFile, 0, len(relativePaths))
-	for _, relativePath := range relativePaths {
+	for index, relativePath := range relativePaths {
 		content, captureError := snapshot.capture(ctx, relativePath)
 		if captureError != nil {
-			return graph.Revision{}, incomplete("prepare Compose project: invalid Compose input")
+			return graph.Revision{}, incomplete(
+				"prepare Compose project: invalid Compose input: %s %s", inputName(index), inputProblem(captureError))
 		}
 		configFiles = append(configFiles, types.ConfigFile{
 			Filename: snapshot.path(relativePath),
@@ -123,6 +125,27 @@ func ParseProject(ctx context.Context, input ProjectInput) (returnRevision graph
 	}
 	applyCaddyRoutes(ctx, snapshot, details.WorkingDir, project, &revision)
 	return graph.Normalize(revision), nil
+}
+
+// inputName names a file by its place among the arguments, because its path can
+// be private.
+func inputName(index int) string {
+	if index == 0 {
+		return "the Compose file"
+	}
+	return fmt.Sprintf("override %d", index)
+}
+
+func inputProblem(err error) string {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return "does not exist"
+	case errors.Is(err, fs.ErrPermission):
+		return "cannot be read, check its permissions"
+	case errors.Is(err, errFileLimit):
+		return "exceeds the limits of 64 files, 1 MiB per file, and 8 MiB in total"
+	}
+	return "is not a regular file that can be read"
 }
 
 func pathWithinRoot(rootPath, candidatePath string) (string, error) {

@@ -58,6 +58,9 @@ func runBenchmark(args []string, stdout, stderr io.Writer, dependencies Dependen
 		return 2
 	}
 	switch args[0] {
+	case "help", "--help", "-h":
+		fmt.Fprint(stdout, usage)
+		return 0
 	case "validate":
 		return runBenchmarkValidate(args[1:], stdout, stderr)
 	case "mine":
@@ -84,7 +87,7 @@ func runBenchmarkMutate(args []string, stdout, stderr io.Writer) int {
 	outputPath := flags.String("out", "", "new directory for the mutation bundle")
 	countPerRule := flags.Int("count-per-rule", 5, "number of mutations generated for each rule")
 	if err := flags.Parse(args); err != nil {
-		return 2
+		return flagError(err)
 	}
 	if *corpusPath == "" || *casesPath == "" || *outputPath == "" || *countPerRule <= 0 || flags.NArg() != 0 {
 		fmt.Fprintln(stderr, "benchmark mutate requires --corpus PATH --cases DIR --out DIR and a positive --count-per-rule")
@@ -122,7 +125,7 @@ func runBenchmarkRun(args []string, stdout, stderr io.Writer) int {
 	casesPath := flags.String("cases", "", "directory containing materialized cases")
 	outputPath := flags.String("out", "", "new directory for evaluation artifacts")
 	if err := flags.Parse(args); err != nil {
-		return 2
+		return flagError(err)
 	}
 	if *corpusPath == "" || *casesPath == "" || *outputPath == "" || flags.NArg() != 0 {
 		fmt.Fprintln(stderr, "benchmark run requires --corpus PATH --cases DIR --out DIR")
@@ -155,7 +158,7 @@ func runBenchmarkMaterialize(args []string, stdout, stderr io.Writer, dependenci
 	corpusPath := flags.String("corpus", "", "path to a corpus JSON file")
 	outputPath := flags.String("out", "", "directory for immutable case files")
 	if err := flags.Parse(args); err != nil {
-		return 2
+		return flagError(err)
 	}
 	if *corpusPath == "" || *outputPath == "" || flags.NArg() != 0 {
 		fmt.Fprintln(stderr, "benchmark materialize requires --corpus PATH --out DIR")
@@ -184,7 +187,7 @@ func runBenchmarkValidate(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	corpusPath := flags.String("corpus", "", "path to a corpus JSON file")
 	if err := flags.Parse(args); err != nil {
-		return 2
+		return flagError(err)
 	}
 	if *corpusPath == "" || flags.NArg() != 0 {
 		fmt.Fprintln(stderr, "benchmark validate requires --corpus PATH")
@@ -225,7 +228,7 @@ func runBenchmarkMine(args []string, stdout, stderr io.Writer, dependencies Depe
 	balanced := flags.Bool("balanced", false, "select cases in repository round-robin order")
 	composeOnly := flags.Bool("compose-only", false, "keep cases with exactly one Compose path")
 	if err := flags.Parse(args); err != nil {
-		return 2
+		return flagError(err)
 	}
 	if *seedsPath == "" || *outputPath == "" || flags.NArg() != 0 || *commitsPerPath <= 0 || *caseLimit <= 0 {
 		fmt.Fprintln(stderr, "benchmark mine requires --seeds PATH --out PATH --split SPLIT and positive limits")
@@ -313,7 +316,7 @@ func runBenchmarkScore(args []string, stdout, stderr io.Writer) int {
 	resultsPath := flags.String("results", "", "path to analyzer results JSON")
 	reviewsPath := flags.String("reviews", "", "directory containing assessment JSON files")
 	if err := flags.Parse(args); err != nil {
-		return 2
+		return flagError(err)
 	}
 	if *corpusPath == "" || *resultsPath == "" || *reviewsPath == "" || flags.NArg() != 0 {
 		fmt.Fprintln(stderr, "benchmark score requires --corpus PATH --results PATH --reviews DIR")

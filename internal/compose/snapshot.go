@@ -74,14 +74,14 @@ func (snapshot *projectSnapshot) capture(ctx context.Context, relativePath strin
 		return nil, fmt.Errorf("reserved compose filename")
 	}
 	if len(snapshot.files) >= maxComposeFiles {
-		return nil, fmt.Errorf("compose file limit exceeded")
+		return nil, errFileLimit
 	}
 	content, err := readRootedRegularFile(ctx, snapshot.source, relativePath)
 	if err != nil {
 		return nil, err
 	}
 	if len(content) > maxComposeBytes || snapshot.totalBytes+len(content) > maxComposeTotalBytes {
-		return nil, fmt.Errorf("compose file limit exceeded")
+		return nil, errFileLimit
 	}
 	parent := filepath.Dir(relativePath)
 	if parent != "." {
@@ -128,6 +128,16 @@ func (snapshot *projectSnapshot) captureOptional(ctx context.Context, relativePa
 	return content, true
 }
 
+var errFileLimit = errors.New("compose file limit exceeded")
+
+// inputError adds the cause, if there is one.
+func inputError(text string, cause error) error {
+	if cause == nil {
+		return errors.New(text)
+	}
+	return fmt.Errorf("%s: %w", text, cause)
+}
+
 func readRootedRegularFile(
 	ctx context.Context,
 	root *os.Root,
@@ -154,7 +164,7 @@ func readRootedRegularFile(
 		}
 		info, err := current.Lstat(component)
 		if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-			return nil, fmt.Errorf("unsafe compose input path")
+			return nil, inputError("unsafe compose input path", err)
 		}
 		next, err := current.OpenRoot(component)
 		if err != nil {
@@ -178,14 +188,14 @@ func readRootedRegularFile(
 	name := components[len(components)-1]
 	info, err := current.Lstat(name)
 	if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("compose input is not a regular file")
+		return nil, inputError("compose input is not a regular file", err)
 	}
 	if info.Size() > maxComposeBytes {
-		return nil, fmt.Errorf("compose file limit exceeded")
+		return nil, errFileLimit
 	}
 	file, err := current.Open(name)
 	if err != nil {
-		return nil, fmt.Errorf("open compose input")
+		return nil, inputError("open compose input", err)
 	}
 	defer func() {
 		if err := file.Close(); returnError == nil && err != nil {
@@ -217,7 +227,7 @@ func readRootedRegularFile(
 		}
 	}
 	if content.Len() > maxComposeBytes {
-		return nil, fmt.Errorf("compose file limit exceeded")
+		return nil, errFileLimit
 	}
 	afterInfo, err := file.Stat()
 	if err != nil || !os.SameFile(openedInfo, afterInfo) ||

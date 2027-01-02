@@ -64,7 +64,7 @@ go run ./cmd/exposuremap diff \
 
 `--format` also accepts `markdown`, `mermaid`, and `sarif`:
 
-- `mermaid` draws the informational changes. Solid edges are exposure that head adds, dotted edges are exposure that it removes, and a drawn service with a finding has a thick border.
+- `mermaid` draws the informational changes. Solid edges are exposure that head adds, dotted edges are exposure that it removes, and a drawn service with a finding has a thick border. It draws at most 500 changes, because Mermaid refuses larger diagrams, and says how many are left out.
 - `sarif` is for code-scanning upload. Run it from the repository root, because locations are relative to the working directory. Every result has level `warning` and no security severity, so an upload does not fail a check by default. Incomplete analysis gives an `EM-INCOMPLETE` result instead of an empty list. Services declared only in an included or extended file are placed on the first line of the head file.
 
 Repeat `--base-override` or `--head-override` in Compose merge order. Each revision defaults its import root to the primary file's directory. Use an explicit root when approved local imports live in a parent directory:
@@ -165,7 +165,7 @@ jobs:
           compose-file: compose.yaml
 ```
 
-Pin the full commit SHA of a release if a moved tag is a concern for you. `fetch-depth: 2` gives the action the base revision. On a pull request the default `base-ref`, `HEAD^1`, is the base branch. On a push it covers only the last commit. The other inputs are `override-files`, one path per line, and `context-file`. The context file is read from the pull request itself.
+Pin the full commit SHA of a release if a moved tag is a concern for you. `fetch-depth: 2` gives the action the base revision. On a pull request the default `base-ref`, `HEAD^1`, is the base branch. On a push it covers only the last commit. The other inputs are `override-files`, one path per line, and `context-file`. The context file is read from the pull request itself. When the change moves the Compose file or an override, the action compares it with the old path. A Compose file in a submodule cannot be compared. When the change deletes an override, keep it in `override-files` until that is merged; otherwise the action does not see what the override did in the base.
 
 The outputs are `complete`, `markdown-file`, and `sarif-file`. `complete` is `false` when a revision could not be fully analyzed, so do not treat an empty report as safe without checking it. To upload `sarif-file` to code scanning, add `security-events: write` and the `github/codeql-action/upload-sarif` action, with the condition `steps.<id>.outputs.sarif-file != ''`. There is no SARIF file when the Compose file was removed.
 

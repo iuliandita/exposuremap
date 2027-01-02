@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 
@@ -14,6 +16,15 @@ const usage = `usage:
   exposuremap benchmark <validate|mine|materialize|mutate|run|score>
   exposuremap version
 `
+
+// flagError returns the exit code for arguments that flag.Parse did not accept.
+// The package has then written the help or the error already.
+func flagError(err error) int {
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
+	return 2
+}
 
 // Run executes the command and returns its process exit code.
 func Run(args []string, stdout, stderr io.Writer) int {
