@@ -33,9 +33,9 @@ It lists these informational changes:
 - `peer-path-exposed` and `peer-path-unexposed`: the shared network stayed, but the source became host-exposed or stopped being host-exposed.
 - `internal-path-added` and `internal-path-removed`: two services that are both not host-exposed gained or lost a shared network. Each pair is listed once.
 
-Traefik routes come only from container and `deploy` labels, and entrypoints only from the command of a service that uses the `traefik` image, for Traefik version 1 to 3. A listed route does not mean that a proxy serves it. Each route change has a `note` that says what it means for the service and which peers the service can reach. Routes from Traefik configuration files, containers exposed without labels, middleware definitions, and version 1 authentication labels are not read. Variables without a value stay as written.
+Traefik routes come only from container and `deploy` labels, and entrypoints only from the command of a service that uses the `traefik` image, for Traefik version 1 to 3. A listed route does not mean that a proxy serves it. Each route change has a `note` that says what it means for the service. For an added or changed route it also names the peers the service can reach. Routes from Traefik configuration files, containers exposed without labels, middleware definitions, and version 1 authentication labels are not read. Variables without a value stay as written.
 
-Caddy routes come from the Caddyfile that the project mounts from the repository into a Caddy service, as a bind mount or a Compose config. `reverse_proxy` and `php_fastcgi` count when the upstream is the name of a service in the project. Guards are the directives that can reject a request before it is proxied: `basic_auth`, `forward_auth`, `abort`, `error`, and `respond` with a 4xx status. They are listed as written, and not checked for strength. Directives from plugins are not recognized. A Caddyfile that is missing, or that imports other files, changes the order of these directives, or uses a variable as an upstream, adds no routes. The report then says in its diagnostics that the routes were not compared.
+Caddy routes come from the Caddyfile that the project mounts from the repository into a Caddy service, as a bind mount or a Compose config. `reverse_proxy` and `php_fastcgi` count when the upstream is the service name, `container_name`, `hostname`, or a network alias of a service in the project. Guards are the directives that can reject a request before it is proxied: `basic_auth`, `forward_auth`, `abort`, `error`, and `respond` with a 4xx status. They are listed as written, and not checked for strength. Directives from plugins are not recognized. A Caddyfile that is missing, or that imports other files, changes the order of these directives, or uses a variable as an upstream, adds no routes. The report then says in its diagnostics that the routes were not compared.
 
 A service that uses `network_mode: service:<name>` gets the networks and host exposure of that service. The Compose file does not show which of them listens on a published port, so findings about the joined service say so and have medium confidence unless the network is the host's.
 
@@ -49,7 +49,7 @@ The five deterministic warning rules are:
 - `EM-COMPOSE-004`: a host-exposed service becomes privileged, gains a sensitive bind mount, or gets `SYS_ADMIN`, `SYS_MODULE`, or `DAC_READ_SEARCH` through `cap_add`.
 - `EM-COMPOSE-005`: a host-exposed service gains a new shared-network path to an internal service whose exact image basename is on the conservative data-service allowlist.
 
-Each finding has an `impact` list that says what the change means: who can connect, which services the changed service can reach, and whether a compromise extends to the host. These statements come only from the head revision, so they do not account for firewalls, authentication, or anything else outside the files.
+Each finding has an `impact` list that says what the change means, such as who can connect, which services the changed service can reach, and whether a compromise extends to the host. These statements come only from the head revision, so they do not account for firewalls, authentication, or anything else outside the files.
 
 Rule 005 has high severity, or medium when the exposed service can only be reached from the host itself or the data service is new in head. It is a medium-confidence warning based only on exact image basenames. It does not claim Internet accessibility, exploitability, missing authentication, or a vulnerability in the target image.
 
@@ -64,7 +64,7 @@ go run ./cmd/exposuremap diff \
 
 `--format` also accepts `markdown`, `mermaid`, and `sarif`:
 
-- `mermaid` draws the informational changes. Solid edges are exposure that head adds, dotted edges are exposure that it removes, and services with a finding have a thick border.
+- `mermaid` draws the informational changes. Solid edges are exposure that head adds, dotted edges are exposure that it removes, and a drawn service with a finding has a thick border.
 - `sarif` is for code-scanning upload. Run it from the repository root, because locations are relative to the working directory. Every result has level `warning` and no security severity, so an upload does not fail a check by default. Incomplete analysis gives an `EM-INCOMPLETE` result instead of an empty list. Services declared only in an included or extended file are placed on the first line of the head file.
 
 Repeat `--base-override` or `--head-override` in Compose merge order. Each revision defaults its import root to the primary file's directory. Use an explicit root when approved local imports live in a parent directory:
@@ -104,7 +104,7 @@ go run ./cmd/exposuremap diff \
   --format json
 ```
 
-A required variable without a value, such as `${JWT_SECRET:?set it}`, makes the report incomplete only in a field that can change the result. In `environment`, `command`, `entrypoint`, `healthcheck`, and `labels` it needs no context value, except in a Traefik `command` written as one string.
+A required variable without a value, such as `${JWT_SECRET:?set it}`, makes the report incomplete. It needs no context value in the `environment`, `command`, `entrypoint`, `healthcheck`, `labels`, and `x-` fields of a service, or in a top-level `x-` section. The exception is a Traefik `command` written as one string.
 
 `common` values apply to both revisions; `base` and `head` override them independently. Variable names use Compose identifier syntax and values must be YAML strings. ExposureMap never searches for this file automatically, and invalid context input is rejected without printing its path or values.
 
