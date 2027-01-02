@@ -16,6 +16,11 @@ func TestCompareReportsProxyRouteChanges(t *testing.T) {
 	open := graph.Route{Router: "http/app", Rule: "Host(`a`)", EntryPoints: []string{"web"}}
 	legacy := graph.Route{Router: "frontend", Rule: "Host:a"}
 	second := graph.Route{Router: "http/b", Rule: "Host(`b`)"}
+	onProxy := func(proxy, router string) graph.Route {
+		return graph.Route{Proxy: proxy, Router: router, Rule: "all requests"}
+	}
+	onA, onB := onProxy("one", "caddy/a"), onProxy("two", "caddy/b")
+	movedA, movedB := onProxy("one", "caddy/c"), onProxy("two", "caddy/d")
 	const guardedLabel, openLabel = "http/app: Host(`a`); entrypoints web; middlewares auth", "http/app: Host(`a`); entrypoints web"
 	tests := map[string]struct {
 		base, head graph.Revision
@@ -31,6 +36,11 @@ func TestCompareReportsProxyRouteChanges(t *testing.T) {
 			{Kind: report.ChangeProxyRouteChanged, Source: "web", Base: guardedLabel, Head: openLabel}}},
 		"moved to new label syntax": {web("web", legacy), web("web", open), []report.Change{
 			{Kind: report.ChangeProxyRouteChanged, Source: "web", Base: "frontend: Host:a", Head: openLabel}}},
+		"one site renamed on each of two proxies": {web("web", onA, onB), web("web", movedA, movedB), []report.Change{
+			{Kind: report.ChangeProxyRouteChanged, Source: "web", Base: "caddy/a: all requests", Head: "caddy/c: all requests"},
+			{Kind: report.ChangeProxyRouteChanged, Source: "web", Base: "caddy/b: all requests", Head: "caddy/d: all requests"}}},
+		"moved to another proxy": {web("web", onA), web("web", movedB), []report.Change{
+			{Kind: report.ChangeProxyRouteChanged, Source: "web", Base: "caddy/a: all requests", Head: "caddy/d: all requests"}}},
 		"ambiguous replacement": {web("web", legacy), web("web", open, second), []report.Change{
 			{Kind: report.ChangeProxyRouteAdded, Source: "web", Base: "no enabled router http/app", Head: openLabel},
 			{Kind: report.ChangeProxyRouteAdded, Source: "web", Base: "no enabled router http/b", Head: "http/b: Host(`b`)"},

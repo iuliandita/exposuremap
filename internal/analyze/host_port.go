@@ -110,6 +110,12 @@ func pairPorts(removed, added []publishedPort) (pairs []portPair, unpairedAdded,
 				// Two ephemeral ports are not the same host port.
 				return "ephemeral|" + bindingLabel(binding)
 			}
+			return binding.HostIP + "|" + binding.Published
+		},
+		func(binding graph.Binding) string {
+			if binding.Published == "" {
+				return "ephemeral|" + bindingLabel(binding)
+			}
 			return hostScope(binding.HostIP) + "|" + binding.Published
 		},
 		func(binding graph.Binding) string { return portText(binding.Target) + "|" + binding.Published },

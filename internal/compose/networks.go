@@ -16,23 +16,28 @@ const (
 )
 
 // networkLabels maps every network key to the first key that stands for the same
-// Docker network, since several keys can share one name.
-func networkLabels(model map[string]any, project *types.Project, lookup template.Mapping) map[string]string {
+// Docker network, since several keys can share one name. It also returns the
+// declared name of every label that has one.
+func networkLabels(model map[string]any, project *types.Project, lookup template.Mapping) (labels, names map[string]string) {
 	declared, _ := model["networks"].(map[string]any)
-	labels := make(map[string]string, len(project.Networks))
+	labels, names = make(map[string]string, len(project.Networks)), make(map[string]string)
 	first := make(map[string]string, len(project.Networks))
 	for _, key := range slices.Sorted(maps.Keys(project.Networks)) {
 		identity := project.Networks[key].Name
 		fields, _ := declared[key].(map[string]any)
-		if name, ok := fields["name"].(string); ok && unresolvedInterpolation(name, lookup) {
+		name, named := fields["name"].(string)
+		if named && unresolvedInterpolation(name, lookup) {
 			identity = name
 		}
 		if _, exists := first[identity]; !exists {
 			first[identity] = key
 		}
 		labels[key] = first[identity]
+		if named {
+			names[labels[key]] = identity
+		}
 	}
-	return labels
+	return labels, names
 }
 
 func serviceNetworks(service types.ServiceConfig, labels map[string]string) []string {

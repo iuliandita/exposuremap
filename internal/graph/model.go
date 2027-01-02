@@ -2,6 +2,7 @@ package graph
 
 import (
 	"cmp"
+	"maps"
 	"net"
 	"path"
 	"slices"
@@ -24,6 +25,8 @@ type Revision struct {
 	// UnreadProxies are services whose proxy configuration could not be read, so
 	// that the routes behind them are unknown.
 	UnreadProxies []string `json:"unread_proxies,omitempty"`
+	// NetworkNames holds the Docker name of every network that declares one.
+	NetworkNames map[string]string `json:"network_names,omitempty"`
 }
 
 // Service contains the boundary-relevant facts observed for one service.
@@ -93,6 +96,7 @@ func Normalize(revision Revision) Revision {
 		Complete:      revision.Complete,
 		Services:      make([]Service, 0, len(revision.Services)),
 		UnreadProxies: sortedUnique(revision.UnreadProxies),
+		NetworkNames:  maps.Clone(revision.NetworkNames),
 	}
 	for _, service := range revision.Services {
 		normalized := Service{
@@ -114,6 +118,7 @@ func Normalize(revision Revision) Revision {
 			if address := net.ParseIP(strings.Trim(normalized.Bindings[index].HostIP, "[]")); address != nil {
 				normalized.Bindings[index].HostIP = address.String()
 			}
+			normalized.Bindings[index].Published = publishedPort(normalized.Bindings[index].Published)
 			normalized.Bindings[index].Protocol = strings.ToLower(normalized.Bindings[index].Protocol)
 			if normalized.Bindings[index].Protocol == "" {
 				normalized.Bindings[index].Protocol = "tcp"
@@ -134,6 +139,18 @@ func Normalize(revision Revision) Revision {
 	})
 	shareNetworks(&result)
 	return result
+}
+
+// publishedPort gives one spelling to equal host ports: a range of one port is
+// that port, and port 0 means that Docker picks one, as does leaving it out.
+func publishedPort(published string) string {
+	if first, last, isRange := strings.Cut(published, "-"); isRange && first == last {
+		published = first
+	}
+	if published == "0" {
+		return ""
+	}
+	return published
 }
 
 // shareNetworks gives every service that joins another network the facts of
