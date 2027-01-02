@@ -42,8 +42,8 @@ func Compare(base, head graph.Revision) Analysis {
 		baseServices[canonicalServiceName(service.Name, renamed)] = service
 	}
 	headServices := serviceIndex(head)
-	baseExposures := hostExposureSet(base, renamed)
-	headExposures := hostExposureSet(head, nil)
+	baseExposures := hostExposureSet(base)
+	headExposures := hostExposureSet(head)
 	findings := make([]report.Finding, 0)
 	for _, headService := range head.Services {
 		baseService := baseServices[headService.Name]
@@ -269,11 +269,11 @@ func serviceIndex(revision graph.Revision) map[string]graph.Service {
 	return result
 }
 
-func hostExposureSet(revision graph.Revision, renamed map[string]string) map[string]struct{} {
+func hostExposureSet(revision graph.Revision) map[string]struct{} {
 	result := make(map[string]struct{})
 	for _, service := range revision.Services {
 		for _, binding := range service.Bindings {
-			result[hostExposureKey(canonicalServiceName(service.Name, renamed), binding)] = struct{}{}
+			result[hostExposureKey(service.Name, binding)] = struct{}{}
 		}
 	}
 	return result
