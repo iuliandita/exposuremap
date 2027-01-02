@@ -1,10 +1,18 @@
 package report
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"slices"
 	"strings"
+)
+
+// Mermaid refuses a longer text, and up to version 12 also more edges. The text
+// limit leaves room for the last lines.
+const (
+	maxMermaidEdges = 500
+	maxMermaidBytes = 45_000
 )
 
 // RenderMermaid writes the informational changes as a deterministic flowchart.
@@ -45,7 +53,18 @@ func renderMermaidChanges(output *strings.Builder, value Report) {
 	if slices.ContainsFunc(value.Changes, proxyRoute) {
 		fmt.Fprintln(output, `  proxy(("proxy"))`)
 	}
-	for _, change := range value.Changes {
+	// Paths between services without a host port grow fastest and say least.
+	changes := slices.Clone(value.Changes)
+	if len(changes) > maxMermaidEdges {
+		slices.SortStableFunc(changes, func(left, right Change) int {
+			return cmp.Compare(internalPath(left), internalPath(right))
+		})
+	}
+	for index, change := range changes {
+		if index == maxMermaidEdges || output.Len() > maxMermaidBytes {
+			fmt.Fprintf(output, "  more[\"%d more changes are not drawn. See another report format.\"]\n", len(changes)-index)
+			break
+		}
 		from, to, label := "host", "", ""
 		arrow := "-->"
 		switch change.Kind {
@@ -93,6 +112,13 @@ func renderMermaidChanges(output *strings.Builder, value Report) {
 	if len(flagged) > 0 {
 		fmt.Fprintln(output, "  classDef finding stroke:#d97706,stroke-width:3px")
 	}
+}
+
+func internalPath(change Change) int {
+	if change.Kind == ChangeInternalPathAdded || change.Kind == ChangeInternalPathRemoved {
+		return 1
+	}
+	return 0
 }
 
 // mermaidText encodes the characters that could end a quoted label or start markup.

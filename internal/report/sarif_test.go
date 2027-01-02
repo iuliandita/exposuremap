@@ -49,7 +49,7 @@ func TestRenderSARIFPlacesFindings(t *testing.T) {
 	})
 	document := renderSARIF(t, value, report.Locations{
 		Default:  report.Location{Path: "deploy dir/compose.yaml", Line: 1},
-		Services: map[string]report.Location{"web": {Path: "compose.prod.yaml", Line: 7}},
+		Services: map[string]report.Location{"web": {Path: "x:compose.prod.yaml", Line: 7}},
 	})
 	run := document.Runs[0]
 	if len(run.Results) != 2 || len(run.Tool.Driver.Rules) != 1 || !run.Invocations[0].ExecutionSuccessful {
@@ -61,7 +61,7 @@ func TestRenderSARIFPlacesFindings(t *testing.T) {
 	want := map[string]struct {
 		uri  string
 		line int
-	}{"included": {"deploy%20dir/compose.yaml", 1}, "web": {"compose.prod.yaml", 7}}
+	}{"included": {"deploy%20dir/compose.yaml", 1}, "web": {"./x:compose.prod.yaml", 7}}
 	for index, service := range []string{"included", "web"} {
 		result := run.Results[index]
 		location := result.Locations[0].PhysicalLocation

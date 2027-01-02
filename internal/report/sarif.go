@@ -169,7 +169,8 @@ func (run *sarifRun) addResult(
 		run.Tool.Driver.Rules = append(rules, sarifRule{ID: ruleID, ShortDescription: sarifText{sarifRuleDescriptions[ruleID]}})
 	}
 	var physical sarifLocation
-	physical.PhysicalLocation.ArtifactLocation.URI = (&url.URL{Path: location.Path}).EscapedPath()
+	// String also keeps a colon in the first segment from becoming a scheme.
+	physical.PhysicalLocation.ArtifactLocation.URI = (&url.URL{Path: location.Path}).String()
 	physical.PhysicalLocation.ArtifactLocation.URIBaseID = sarifSourceRoot
 	physical.PhysicalLocation.Region.StartLine = max(location.Line, 1)
 	run.Results = append(run.Results, sarifResult{

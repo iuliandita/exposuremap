@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -46,6 +47,17 @@ func (value *strictString) UnmarshalYAML(node *yaml.Node) error {
 	return nil
 }
 
+var errorLine = regexp.MustCompile(`\bline (\d+)\b`)
+
+// documentError keeps only the line of a decoder error, because its text can
+// hold keys and values.
+func documentError(err error) error {
+	if line := errorLine.FindStringSubmatch(err.Error()); line != nil {
+		return fmt.Errorf("invalid context document at line %s: use only known keys, and strings as values", line[1])
+	}
+	return errors.New("invalid context document")
+}
+
 // Load reads and validates one explicitly selected context file.
 func Load(path string) (Variables, error) {
 	content, err := readRegularFile(path)
@@ -57,7 +69,7 @@ func Load(path string) (Variables, error) {
 	decoder := yaml.NewDecoder(bytes.NewReader(content))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&parsed); err != nil {
-		return Variables{}, errors.New("invalid context document")
+		return Variables{}, documentError(err)
 	}
 	var trailing any
 	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {

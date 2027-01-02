@@ -1,6 +1,7 @@
 package report_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -67,6 +68,44 @@ func TestRenderMermaid(t *testing.T) {
 			}
 			if output.String() != test.want {
 				t.Fatalf("output =\n%s\nwant\n%s", output.String(), test.want)
+			}
+		})
+	}
+}
+
+func TestRenderMermaidStaysWithinTheLimitsOfMermaid(t *testing.T) {
+	changes := func(count int, network string) []report.Change {
+		var result []report.Change
+		for index := range count {
+			result = append(result, report.Change{
+				Kind: report.ChangeInternalPathAdded, Source: fmt.Sprintf("a%d", index), Network: network, Target: "b",
+			})
+		}
+		return append(result, report.Change{Kind: report.ChangePeerPathAdded, Source: "web", Network: "last", Target: "z"})
+	}
+	tests := map[string]struct {
+		changes []report.Change
+		left    string
+	}{
+		"few":       {changes: changes(499, "x")},
+		"many":      {changes: changes(600, "x"), left: "101 more changes are not drawn"},
+		"long text": {changes: changes(450, strings.Repeat("n", 200)), left: "more changes are not drawn"},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			var output strings.Builder
+			if err := report.RenderMermaid(&output, report.Complete(test.changes, nil)); err != nil {
+				t.Fatal(err)
+			}
+			text := output.String()
+			if edges := strings.Count(text, "|\""); edges > 500 || len(text) > 50_000 {
+				t.Fatalf("%d edges and %d bytes, want at most 500 and 50000", edges, len(text))
+			}
+			if strings.Contains(text, "more[") != (test.left != "") || !strings.Contains(text, test.left) {
+				t.Fatalf("note is wrong, want %q: %s", test.left, text[max(0, len(text)-300):])
+			}
+			if name != "long text" && !strings.Contains(text, "+ last") {
+				t.Fatal("the path to an exposed service is not drawn")
 			}
 		})
 	}

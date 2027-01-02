@@ -44,9 +44,13 @@ func runDiff(args []string, stdout, stderr io.Writer) int {
 	contextPath := flags.String("context", "", "path to an explicit ExposureMap context file")
 	format := flags.String("format", "json", "report format: json, markdown, sarif, or mermaid")
 	if err := flags.Parse(args); err != nil {
+		return flagError(err)
+	}
+	if flags.NArg() != 0 {
+		fmt.Fprintf(stderr, "diff does not take the argument %q\n", flags.Arg(0))
 		return 2
 	}
-	if *basePath == "" || *headPath == "" || flags.NArg() != 0 {
+	if *basePath == "" || *headPath == "" {
 		fmt.Fprintln(stderr, "diff requires --base PATH --head PATH [project options] [--context PATH] [--format json|markdown|sarif|mermaid]")
 		return 2
 	}
@@ -54,14 +58,14 @@ func runDiff(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "--format must be json, markdown, sarif, or mermaid")
 		return 2
 	}
-	var locations report.Locations
+	var sarifNames map[string]string
 	if *format == "sarif" {
-		located, ok := sarifLocations(*headPath, headOverrides)
+		located, ok := sarifPaths(*headPath, headOverrides)
 		if !ok {
 			fmt.Fprintln(stderr, "--format sarif requires head files inside the working directory")
 			return 2
 		}
-		locations = located
+		sarifNames = located
 	}
 	variables := projectconfig.Variables{}
 	if *contextPath != "" {
@@ -106,6 +110,11 @@ func runDiff(args []string, stdout, stderr io.Writer) int {
 	case "markdown":
 		err = report.RenderMarkdown(stdout, result)
 	case "sarif":
+		locations := report.Locations{Default: report.Location{Path: sarifNames[*headPath], Line: 1}}
+		// The parser has checked the number and size of the files by then.
+		if headError == nil {
+			locations.Services = serviceLocations(sarifNames, *headPath, headOverrides)
+		}
 		err = report.RenderSARIF(stdout, result, locations)
 	case "mermaid":
 		err = report.RenderMermaid(stdout, result)
@@ -119,34 +128,35 @@ func runDiff(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// sarifLocations maps head services to lines relative to the working directory,
-// which must be the repository root for a code host to place them.
-func sarifLocations(primary string, overrides []string) (report.Locations, bool) {
+// sarifPaths returns the head files relative to the working directory, which
+// must be the repository root for a code host to place them.
+func sarifPaths(primary string, overrides []string) (map[string]string, bool) {
 	paths := append([]string{primary}, overrides...)
 	relative := make(map[string]string, len(paths))
 	for _, path := range paths {
 		absolute, err := filepath.Abs(path)
 		if err != nil {
-			return report.Locations{}, false
+			return nil, false
 		}
 		working, err := filepath.Abs(".")
 		if err != nil {
-			return report.Locations{}, false
+			return nil, false
 		}
 		name, err := filepath.Rel(working, absolute)
 		if err != nil || !filepath.IsLocal(name) {
-			return report.Locations{}, false
+			return nil, false
 		}
 		relative[path] = filepath.ToSlash(name)
 	}
-	result := report.Locations{
-		Default:  report.Location{Path: relative[primary], Line: 1},
-		Services: make(map[string]report.Location),
+	return relative, true
+}
+
+func serviceLocations(names map[string]string, primary string, overrides []string) map[string]report.Location {
+	result := make(map[string]report.Location)
+	for service, location := range composeparser.LocateServices(append([]string{primary}, overrides...)...) {
+		result[service] = report.Location{Path: names[location.Path], Line: location.Line}
 	}
-	for service, location := range composeparser.LocateServices(paths...) {
-		result.Services[service] = report.Location{Path: relative[location.Path], Line: location.Line}
-	}
-	return result, true
+	return result
 }
 
 func parseRevision(input composeparser.ProjectInput) (graph.Revision, error) {
