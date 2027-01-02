@@ -20,7 +20,7 @@ ExposureMap will not call a service Internet-accessible unless explicit project 
 
 ## Current analyzer slice
 
-The current CLI accepts one primary Compose file plus explicit ordered overrides for each revision. It supports bounded local includes and service inheritance, then normalizes services, resolved image references, published ports, Compose networks, bind mounts, privileged mode, and host network mode with the reference `compose-go` loader. Exact plain `${NAME}` expressions in the published-port position are preserved as symbolic bindings.
+The current CLI accepts one primary Compose file plus explicit ordered overrides for each revision. It supports bounded local includes and service inheritance, then normalizes services, resolved image references, published ports, Compose networks, bind mounts, privileged mode, added capabilities, and host network mode with the reference `compose-go` loader. Exact plain `${NAME}` expressions in the published-port position are preserved as symbolic bindings.
 
 It lists these informational changes:
 
@@ -46,7 +46,7 @@ The five deterministic warning rules are:
 - `EM-COMPOSE-001`: new host port.
 - `EM-COMPOSE-002`: loopback binding widened to a wildcard address.
 - `EM-COMPOSE-003`: host network mode introduced.
-- `EM-COMPOSE-004`: a host-exposed service becomes privileged or gains a sensitive bind mount.
+- `EM-COMPOSE-004`: a host-exposed service becomes privileged, gains a sensitive bind mount, or gets `SYS_ADMIN`, `SYS_MODULE`, or `DAC_READ_SEARCH` through `cap_add`.
 - `EM-COMPOSE-005`: a host-exposed service gains a new shared-network path to an internal service whose exact image basename is on the conservative data-service allowlist.
 
 Each finding has an `impact` list that says what the change means: who can connect, which services the changed service can reach, and whether a compromise extends to the host. These statements come only from the head revision, so they do not account for firewalls, authentication, or anything else outside the files.

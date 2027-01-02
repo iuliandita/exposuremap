@@ -2,6 +2,7 @@ package analyze
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/iuliandita/exposuremap/internal/graph"
@@ -67,6 +68,17 @@ func TestCompareExplainsFindingImpact(t *testing.T) {
 			ruleID: ruleSensitiveHost, severity: "high", want: []string{
 				"Privileged mode gives the container all capabilities and access to the host's devices. A compromise of this service normally means root on the host.",
 				anyAddress,
+			},
+		},
+		"host capability": {
+			base: with(func(s *graph.Service) { s.Bindings = []graph.Binding{loopback} }),
+			head: with(func(s *graph.Service) {
+				s.Bindings = []graph.Binding{loopback}
+				s.HostCapabilities = []string{"SYS_ADMIN"}
+			}),
+			ruleID: ruleSensitiveHost, severity: "high", want: []string{
+				"`SYS_ADMIN` allows mounts and many other kernel administration calls. A process that runs as root in this container may be able to take over the host.",
+				loopbackOnly,
 			},
 		},
 		"data path behind a loopback port": {
@@ -157,6 +169,72 @@ func TestBindingImpactNamesTheBoundAddresses(t *testing.T) {
 			}
 			if got := bindingImpact(bindings...); !slices.Equal(got, []string{test.want}) {
 				t.Fatalf("bindingImpact() = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+func TestCompareReportsOnlyGainedHostCapabilities(t *testing.T) {
+	service := func(privileged bool, capabilities ...string) graph.Revision {
+		return normalizedRevision(graph.Service{
+			Name: "web", Bindings: []graph.Binding{{Published: "8080", Target: 80}},
+			Privileged: privileged, HostCapabilities: capabilities,
+		})
+	}
+	tests := map[string]struct {
+		base, head graph.Revision
+		want       []string
+	}{
+		"only the new one":         {service(false, "SYS_ADMIN"), service(false, "SYS_ADMIN", "SYS_MODULE"), []string{"cap_add: SYS_MODULE"}},
+		"unchanged":                {service(false, "SYS_ADMIN"), service(false, "SYS_ADMIN"), nil},
+		"removed":                  {service(false, "SYS_ADMIN"), service(false), nil},
+		"narrower than privileged": {service(true), service(false, "SYS_ADMIN"), nil},
+		"covered by privileged":    {service(false), service(true, "SYS_ADMIN"), []string{"privileged: false -> true"}},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			var got []string
+			for _, finding := range Compare(test.base, test.head).Findings {
+				got = append(got, finding.Evidence)
+			}
+			if !slices.Equal(got, test.want) {
+				t.Fatalf("evidence = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+func TestCompareReportsWindowsHostMounts(t *testing.T) {
+	tests := map[string]struct {
+		mount    graph.Mount
+		severity string
+		impact   string
+	}{
+		"docker pipe":        {graph.Mount{Type: "npipe", Source: `\\.\pipe\docker_engine`}, "high", "Access to the Docker API"},
+		"docker pipe, slash": {graph.Mount{Type: "bind", Source: "//./pipe/docker_engine"}, "high", "Access to the Docker API"},
+		"system drive":       {graph.Mount{Type: "bind", Source: `C:\`}, "high", "A compromise of this service can read and change files across the whole `C:` drive"},
+		"windows directory":  {graph.Mount{Type: "bind", Source: "c:/Windows/System32"}, "medium", "A compromise of this service can read and change the mounted host files under `C:\\Windows`"},
+		"project directory":  {graph.Mount{Type: "bind", Source: `C:\Users\me\app`}, "", ""},
+		"parent directory":   {graph.Mount{Type: "bind", Source: `C:\app\..\`}, "high", "A compromise of this service can read and change files across the whole `C:` drive"},
+		"pipe to etc":        {graph.Mount{Type: "bind", Source: "//./pipe/../etc"}, "medium", "A compromise of this service can read and change the mounted host files under `/etc`"},
+		"pipe to root":       {graph.Mount{Type: "bind", Source: "//./pipe/.."}, "high", "A compromise of this service can read and change files across the whole host filesystem"},
+		"pipe to socket":     {graph.Mount{Type: "bind", Source: "//./pipe/../var/run/docker.sock"}, "high", "Access to the Docker API"},
+		"other pipe":         {graph.Mount{Type: "npipe", Source: `\\.\pipe\other`}, "", ""},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			web := graph.Service{Name: "web", Bindings: []graph.Binding{{Published: "8080", Target: 80}}}
+			mounted := web
+			mounted.Mounts = []graph.Mount{test.mount}
+			findings := Compare(normalizedRevision(web), normalizedRevision(mounted)).Findings
+			if test.severity == "" {
+				if len(findings) != 0 {
+					t.Fatalf("findings = %#v, want none", findings)
+				}
+				return
+			}
+			if len(findings) != 1 || findings[0].Severity != test.severity || !strings.HasPrefix(findings[0].Impact[0], test.impact) {
+				t.Fatalf("findings = %#v, want %s with impact %q", findings, test.severity, test.impact)
 			}
 		})
 	}

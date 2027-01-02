@@ -459,6 +459,10 @@ func TestParseFileRejectsUnresolvedBoundaryInterpolation(t *testing.T) {
 			contents:   "services:\n  web:\n    image: nginx\n    privileged: ${PRIVILEGED}\n",
 			diagnostic: "parse compose file: unresolved boundary interpolation in services.web.privileged",
 		},
+		"added capability": {
+			contents:   "services:\n  web:\n    image: nginx\n    cap_add:\n      - ${CAPABILITY}\n",
+			diagnostic: "parse compose file: unresolved boundary interpolation in services.web.cap_add",
+		},
 		"image": {
 			contents:   "services:\n  web:\n    image: ${IMAGE}\n",
 			diagnostic: "parse compose file: unresolved boundary interpolation in services.web.image",
@@ -915,4 +919,29 @@ func TestParseFileRejectsNetworkLoop(t *testing.T) {
 		"services:\n  a:\n    image: nginx\n    network_mode: service:b\n  b:\n    image: nginx\n    network_mode: service:a\n")
 	_, err := composeparser.ParseFile(context.Background(), path)
 	assertIncomplete(t, err)
+}
+
+func TestParseFileKeepsCapabilitiesThatReachTheHost(t *testing.T) {
+	tests := map[string]struct {
+		fields string
+		want   []string
+	}{
+		"prefix, case and duplicates": {"cap_add: [cap_sys_admin, SYS_ADMIN, SYS_MODULE]", []string{"SYS_ADMIN", "SYS_MODULE"}},
+		"container only":              {"cap_add: [NET_ADMIN, SYS_PTRACE, NET_BIND_SERVICE]", nil},
+		"all":                         {"cap_add: [ALL]", []string{"DAC_READ_SEARCH", "SYS_ADMIN", "SYS_MODULE"}},
+		"all except dropped":          {"cap_add: [ALL]\n    cap_drop: [CAP_SYS_ADMIN]", []string{"DAC_READ_SEARCH", "SYS_MODULE"}},
+		"add wins over drop":          {"cap_add: [SYS_ADMIN]\n    cap_drop: [ALL, SYS_ADMIN]", []string{"SYS_ADMIN"}},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			path := writeCompose(t, t.TempDir(), "compose.yaml", "services:\n  web:\n    image: nginx\n    "+test.fields+"\n")
+			revision, err := composeparser.ParseFile(context.Background(), path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := serviceNamed(t, revision, "web").HostCapabilities; !slices.Equal(got, test.want) {
+				t.Fatalf("capabilities = %q, want %q", got, test.want)
+			}
+		})
+	}
 }

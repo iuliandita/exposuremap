@@ -28,14 +28,16 @@ type Revision struct {
 
 // Service contains the boundary-relevant facts observed for one service.
 type Service struct {
-	Name        string    `json:"name"`
-	Image       string    `json:"image,omitempty"`
-	BaseImage   string    `json:"base_image,omitempty"`
-	Bindings    []Binding `json:"bindings,omitempty"`
-	Networks    []string  `json:"networks,omitempty"`
-	Mounts      []Mount   `json:"mounts,omitempty"`
-	Privileged  bool      `json:"privileged,omitempty"`
-	HostNetwork bool      `json:"host_network,omitempty"`
+	Name       string    `json:"name"`
+	Image      string    `json:"image,omitempty"`
+	BaseImage  string    `json:"base_image,omitempty"`
+	Bindings   []Binding `json:"bindings,omitempty"`
+	Networks   []string  `json:"networks,omitempty"`
+	Mounts     []Mount   `json:"mounts,omitempty"`
+	Privileged bool      `json:"privileged,omitempty"`
+	// HostCapabilities are the granted capabilities that reach beyond the container.
+	HostCapabilities []string `json:"host_capabilities,omitempty"`
+	HostNetwork      bool     `json:"host_network,omitempty"`
 	// NetworkOwner is the service whose network this one uses instead of its own.
 	NetworkOwner string `json:"network_owner,omitempty"`
 	// SharedBindings are the host ports of the owner. They lead to whichever
@@ -92,17 +94,18 @@ func Normalize(revision Revision) Revision {
 	}
 	for _, service := range revision.Services {
 		normalized := Service{
-			Name:         service.Name,
-			Image:        service.Image,
-			BaseImage:    service.BaseImage,
-			Bindings:     slices.Clone(service.Bindings),
-			Networks:     sortedUnique(service.Networks),
-			Mounts:       slices.Clone(service.Mounts),
-			Privileged:   service.Privileged,
-			HostNetwork:  service.HostNetwork,
-			NetworkOwner: service.NetworkOwner,
-			Routes:       slices.Clone(service.Routes),
-			EntryPoints:  slices.Clone(service.EntryPoints),
+			Name:             service.Name,
+			Image:            service.Image,
+			BaseImage:        service.BaseImage,
+			Bindings:         slices.Clone(service.Bindings),
+			Networks:         sortedUnique(service.Networks),
+			Mounts:           slices.Clone(service.Mounts),
+			Privileged:       service.Privileged,
+			HostCapabilities: sortedUnique(service.HostCapabilities),
+			HostNetwork:      service.HostNetwork,
+			NetworkOwner:     service.NetworkOwner,
+			Routes:           slices.Clone(service.Routes),
+			EntryPoints:      slices.Clone(service.EntryPoints),
 		}
 		for index := range normalized.Bindings {
 			normalized.Bindings[index].Protocol = strings.ToLower(normalized.Bindings[index].Protocol)
@@ -112,7 +115,7 @@ func Normalize(revision Revision) Revision {
 		}
 		for index := range normalized.Mounts {
 			normalized.Mounts[index].Type = strings.ToLower(normalized.Mounts[index].Type)
-			normalized.Mounts[index].Sensitive = normalized.Mounts[index].Type == "bind" &&
+			normalized.Mounts[index].Sensitive = slices.Contains([]string{"bind", "npipe"}, normalized.Mounts[index].Type) &&
 				IsSensitiveHostPath(normalized.Mounts[index].Source)
 		}
 		slices.SortFunc(normalized.Bindings, compareBinding)
@@ -168,8 +171,60 @@ func IsLoopbackHost(host string) bool {
 	return address != nil && address.IsLoopback()
 }
 
+// hostCapabilities can give a compromised container control of the host, or
+// access to its files, without any other setting. NET_ADMIN and SYS_PTRACE are
+// left out, because they stay inside the container's own namespaces.
+var hostCapabilities = []string{"DAC_READ_SEARCH", "SYS_ADMIN", "SYS_MODULE"}
+
+// HostCapabilities returns the capabilities from cap_add that reach beyond the
+// container. As in Docker, cap_drop only limits cap_add when that adds ALL.
+func HostCapabilities(added, dropped []string) []string {
+	added, dropped = capabilityNames(added), capabilityNames(dropped)
+	all := slices.Contains(added, "ALL")
+	result := make([]string, 0)
+	for _, name := range hostCapabilities {
+		if slices.Contains(added, name) && !all || all && !slices.Contains(dropped, name) {
+			result = append(result, name)
+		}
+	}
+	return result
+}
+
+func capabilityNames(values []string) []string {
+	result := make([]string, len(values))
+	for index, value := range values {
+		result[index] = strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(value)), "CAP_")
+	}
+	return result
+}
+
+// Windows host paths with the same weight as the Docker socket and the root directory.
+const (
+	WindowsDockerPipe  = "//./pipe/docker_engine"
+	WindowsSystemDrive = "c:/"
+)
+
+// WindowsHostPath returns a drive path or named pipe in lower case with forward
+// slashes. It works on every platform, so that reports do not depend on it.
+func WindowsHostPath(source string) (string, bool) {
+	slashed := strings.ToLower(strings.ReplaceAll(source, `\`, "/"))
+	// Linux resolves dot segments, so that //./pipe/../etc is /etc there.
+	if name, ok := strings.CutPrefix(slashed, "//./pipe/"); ok && path.Clean(slashed) == "/pipe/"+name {
+		return "//./pipe/" + name, true
+	}
+	if len(slashed) < 2 || slashed[0] < 'a' || slashed[0] > 'z' || slashed[1] != ':' ||
+		len(slashed) > 2 && slashed[2] != '/' {
+		return "", false
+	}
+	return slashed[:2] + path.Clean("/"+slashed[2:]), true
+}
+
 // IsSensitiveHostPath reports whether a bind source directly exposes a sensitive host path.
 func IsSensitiveHostPath(source string) bool {
+	if windows, ok := WindowsHostPath(source); ok {
+		return windows == WindowsDockerPipe || windows == WindowsSystemDrive ||
+			windows == "c:/windows" || strings.HasPrefix(windows, "c:/windows/")
+	}
 	if !strings.HasPrefix(source, "/") {
 		return false
 	}
