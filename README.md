@@ -104,6 +104,8 @@ go run ./cmd/exposuremap diff \
   --format json
 ```
 
+A required variable without a value, such as `${JWT_SECRET:?set it}`, makes the report incomplete only in a field that can change the result. In `environment`, `command`, `entrypoint`, `healthcheck`, and `labels` it needs no context value, except in a Traefik `command` written as one string.
+
 `common` values apply to both revisions; `base` and `head` override them independently. Variable names use Compose identifier syntax and values must be YAML strings. ExposureMap never searches for this file automatically, and invalid context input is rejected without printing its path or values.
 
 Use `--format markdown` for a review-oriented report. Complete analyses are deliberately reported as `warn`, even with no findings. Unsupported or unresolved inputs are `incomplete`. Both exit `0`; this prototype cannot become an accidental CI gate. Invalid invocations and output failures exit `2`.
