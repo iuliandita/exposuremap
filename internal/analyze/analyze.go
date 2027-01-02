@@ -3,6 +3,7 @@ package analyze
 
 import (
 	"fmt"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,7 +14,7 @@ import (
 
 const (
 	// RulePackVersion identifies the deterministic Compose boundary rules.
-	RulePackVersion = "compose-v11"
+	RulePackVersion = "compose-v12"
 
 	ruleNewHostPort   = "EM-COMPOSE-001"
 	ruleBindWidened   = "EM-COMPOSE-002"
@@ -35,10 +36,14 @@ func Compare(base, head graph.Revision) Analysis {
 	if !base.Complete || !head.Complete {
 		return Analysis{Changes: []report.Change{}, Findings: []report.Finding{}}
 	}
-	baseServices := serviceIndex(base)
+	renamed := pureServiceRenames(base, head)
+	baseServices := make(map[string]graph.Service, len(base.Services))
+	for _, service := range base.Services {
+		baseServices[canonicalServiceName(service.Name, renamed)] = service
+	}
 	headServices := serviceIndex(head)
-	baseExposures := hostExposureSet(base)
-	headExposures := hostExposureSet(head)
+	baseExposures := hostExposureSet(base, renamed)
+	headExposures := hostExposureSet(head, nil)
 	findings := make([]report.Finding, 0)
 	for _, headService := range head.Services {
 		baseService := baseServices[headService.Name]
@@ -98,10 +103,10 @@ func compareBindings(
 		key := socketKey(binding)
 		baseBindings := baseBySocket[key]
 		if len(baseBindings) == 0 {
-			if _, exists := baseExposures[hostExposureKey(binding)]; exists {
+			if _, exists := baseExposures[hostExposureKey(head.Name, binding)]; exists {
 				continue
 			}
-			if replacedBinding(base.Bindings, binding, headExposures, consumedReplacements) {
+			if replacedBinding(head.Name, base.Bindings, binding, headExposures, consumedReplacements) {
 				continue
 			}
 			if _, exists := emittedPort[key]; exists {
@@ -155,6 +160,7 @@ func compareBindings(
 }
 
 func replacedBinding(
+	service string,
 	baseBindings []graph.Binding,
 	headBinding graph.Binding,
 	headExposures map[string]struct{},
@@ -165,7 +171,7 @@ func replacedBinding(
 			hostScope(baseBinding.HostIP) != hostScope(headBinding.HostIP) {
 			continue
 		}
-		key := hostExposureKey(baseBinding)
+		key := hostExposureKey(service, baseBinding)
 		if _, stillExposed := headExposures[key]; stillExposed {
 			continue
 		}
@@ -263,17 +269,22 @@ func serviceIndex(revision graph.Revision) map[string]graph.Service {
 	return result
 }
 
-func hostExposureSet(revision graph.Revision) map[string]struct{} {
+func hostExposureSet(revision graph.Revision, renamed map[string]string) map[string]struct{} {
 	result := make(map[string]struct{})
 	for _, service := range revision.Services {
 		for _, binding := range service.Bindings {
-			result[hostExposureKey(binding)] = struct{}{}
+			result[hostExposureKey(canonicalServiceName(service.Name, renamed), binding)] = struct{}{}
 		}
 	}
 	return result
 }
 
-func hostExposureKey(binding graph.Binding) string {
+// hostExposureKey identifies a host port whichever service publishes it. Docker
+// picks an ephemeral port, so that one belongs to its service and container port.
+func hostExposureKey(service string, binding graph.Binding) string {
+	if binding.Published == "" {
+		return fmt.Sprintf("%s|%s|%d|%s", hostScope(binding.HostIP), service, binding.Target, binding.Protocol)
+	}
 	return fmt.Sprintf("%s|%s|%s", hostScope(binding.HostIP), binding.Published, binding.Protocol)
 }
 
@@ -291,8 +302,14 @@ func socketKey(binding graph.Binding) string {
 	return fmt.Sprintf("%s|%s|%d", binding.Protocol, binding.Published, binding.Target)
 }
 
+// mountKey identifies the host path that a mount gives access to. Where it
+// appears in the container does not change that access.
 func mountKey(mount graph.Mount) string {
-	return fmt.Sprintf("%s|%s|%s", mount.Type, mount.Source, mount.Target)
+	source := path.Clean(mount.Source)
+	if windows, ok := graph.WindowsHostPath(mount.Source); ok {
+		source = windows
+	}
+	return mount.Type + "|" + source
 }
 
 func portText(port uint32) string {

@@ -226,6 +226,66 @@ func TestComparePreservesHostExposureAcrossServiceRename(t *testing.T) {
 	}
 }
 
+func TestCompareReportsNewEphemeralPort(t *testing.T) {
+	web := graph.Service{Name: "web", Bindings: []graph.Binding{{Target: 80}}}
+	database := graph.Service{Name: "db", Bindings: []graph.Binding{{Target: 5432}}}
+	both := graph.Service{Name: "web", Bindings: []graph.Binding{{Target: 80}, {Target: 9000}}}
+
+	for name, test := range map[string]struct {
+		base, head graph.Revision
+		want       []string
+	}{
+		"on another service":  {revision(web, graph.Service{Name: "db"}), revision(web, database), []string{"*:ephemeral->5432/tcp"}},
+		"on the same service": {revision(web), revision(both), []string{"*:ephemeral->9000/tcp"}},
+		"kept next to a fixed port": {
+			revision(web),
+			revision(graph.Service{Name: "web", Bindings: []graph.Binding{{Target: 80}, {Published: "8080", Target: 80}}}),
+			[]string{"*:8080->80/tcp"},
+		},
+		"kept through a rename": {revision(web), revision(graph.Service{Name: "site", Bindings: web.Bindings}), nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got []string
+			for _, finding := range analyze.Compare(test.base, test.head).Findings {
+				got = append(got, finding.Evidence)
+			}
+			if !slices.Equal(got, test.want) {
+				t.Fatalf("findings = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+func TestCompareIgnoresHostAccessKeptThroughRename(t *testing.T) {
+	service := graph.Service{
+		Name: "agent", HostNetwork: true, HostCapabilities: []string{"SYS_ADMIN"},
+		Mounts: []graph.Mount{{Type: "bind", Source: "/etc", Target: "/host-etc"}},
+	}
+	privileged := service
+	privileged.Privileged = true
+	for _, before := range []graph.Service{service, privileged} {
+		after := before
+		after.Name = "collector"
+		if findings := analyze.Compare(revision(before), revision(after)).Findings; len(findings) != 0 {
+			t.Fatalf("findings = %#v, want none for a pure rename", findings)
+		}
+	}
+}
+
+func TestCompareIgnoresSensitiveMountAtAnotherTarget(t *testing.T) {
+	service := func(source, target string) graph.Revision {
+		return revision(graph.Service{
+			Name: "web", Bindings: []graph.Binding{{Published: "8080", Target: 80}},
+			Mounts: []graph.Mount{{Type: "bind", Source: source, Target: target}},
+		})
+	}
+	for _, head := range []graph.Revision{service("/etc", "/etc-host"), service("/etc/", "/host-etc")} {
+		if findings := analyze.Compare(service("/etc", "/host-etc"), head).Findings; len(findings) != 0 {
+			t.Fatalf("findings = %#v, want none when the host path was already mounted", findings)
+		}
+	}
+}
+
 func TestCompareReturnsEmptyAnalysisForIncompleteRevision(t *testing.T) {
 	complete := revision(graph.Service{Name: "web", Bindings: []graph.Binding{{Published: "8080", Target: 80}}})
 	incomplete := graph.Revision{Services: []graph.Service{{Name: "web", HostNetwork: true}}}
