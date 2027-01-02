@@ -16,7 +16,7 @@ import (
 	"github.com/iuliandita/exposuremap/internal/traefik"
 )
 
-var boundaryFields = []string{"image", "ports", "networks", "volumes", "privileged", "network_mode"}
+var boundaryFields = []string{"image", "ports", "networks", "volumes", "privileged", "cap_add", "network_mode"}
 
 // IncompleteError means the input could not be represented safely and completely.
 type IncompleteError struct {
@@ -101,11 +101,12 @@ func parseProjectDetails(
 	for _, serviceName := range project.ServiceNames() {
 		service := project.Services[serviceName]
 		normalized := graph.Service{
-			Name:        serviceName,
-			Image:       service.Image,
-			Privileged:  service.Privileged,
-			HostNetwork: service.NetworkMode == "host",
-			Routes:      traefik.Routes(serviceLabels(model, serviceName, lookup)),
+			Name:             serviceName,
+			Image:            service.Image,
+			Privileged:       service.Privileged,
+			HostCapabilities: graph.HostCapabilities(service.CapAdd, service.CapDrop),
+			HostNetwork:      service.NetworkMode == "host",
+			Routes:           traefik.Routes(serviceLabels(model, serviceName, lookup)),
 		}
 		if traefik.IsProxyImage(service.Image) {
 			normalized.EntryPoints = traefik.EntryPoints(serviceCommand(model, serviceName, service.Command, lookup))

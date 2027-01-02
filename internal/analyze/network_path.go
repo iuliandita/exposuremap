@@ -223,6 +223,7 @@ func sameBoundaryFacts(base, head graph.Service) bool {
 		slices.Equal(base.Networks, head.Networks) &&
 		slices.Equal(base.Mounts, head.Mounts) &&
 		base.Privileged == head.Privileged &&
+		slices.Equal(base.HostCapabilities, head.HostCapabilities) &&
 		base.HostNetwork == head.HostNetwork &&
 		base.NetworkOwner == head.NetworkOwner &&
 		base.Reachability == head.Reachability
