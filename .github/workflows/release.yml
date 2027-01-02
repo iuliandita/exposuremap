@@ -40,16 +40,23 @@ jobs:
           CGO_ENABLED: "0"
         run: |
           mkdir dist
-          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
             name="exposuremap-${target/\//-}"
+            binary=exposuremap
+            [[ "$target" != windows/* ]] || binary=exposuremap.exe
             mkdir -p "build/$name"
             GOOS="${target%/*}" GOARCH="${target#*/}" \
-              go build -trimpath -ldflags='-s -w' -o "build/$name/exposuremap" ./cmd/exposuremap
+              go build -trimpath -ldflags='-s -w' -o "build/$name/$binary" ./cmd/exposuremap
             cp LICENSE README.md "build/$name/"
+            if [[ "$target" == windows/* ]]; then
+              find "build/$name" -exec touch --date='1980-01-01 UTC' {} +
+              (cd build && TZ=UTC zip -qrX - "$name" -i "$name/*") >"dist/$name.zip"
+              continue
+            fi
             tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
               -C build -cf - "$name" | gzip -n >"dist/$name.tar.gz"
           done
-          (cd dist && sha256sum -- *.tar.gz >SHA256SUMS)
+          (cd dist && sha256sum -- *.tar.gz *.zip >SHA256SUMS)
 
       - name: Publish the prerelease
         shell: bash

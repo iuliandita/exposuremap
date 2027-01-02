@@ -369,6 +369,7 @@ func TestParseProjectRejectsUnsafeIncludes(t *testing.T) {
 	tests := map[string]string{
 		"absolute":          "include:\n  - /tmp/compose.yaml\n",
 		"traversal":         "include:\n  - ../compose.yaml\n",
+		"backslash":         "include:\n  - .\\child.yaml\n",
 		"remote URL":        "include:\n  - https://example.invalid/compose.yaml\n",
 		"unbraced variable": "include:\n  - $CONFIG\n",
 		"braced variable":   "include:\n  - ${CONFIG}\n",

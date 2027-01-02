@@ -122,7 +122,7 @@ brew install iuliandita/tap/exposuremap
 
 On Arch Linux, install [`exposuremap-bin`](https://aur.archlinux.org/packages/exposuremap-bin) from the AUR.
 
-Download an archive for Linux or macOS from the [releases](https://github.com/iuliandita/exposuremap/releases) and check it against `SHA256SUMS`, or build from source:
+Download an archive for Linux, macOS, or Windows from the [releases](https://github.com/iuliandita/exposuremap/releases) and check it against `SHA256SUMS`, or build from source:
 
 ```sh
 go install github.com/iuliandita/exposuremap/cmd/exposuremap@v0.1.0

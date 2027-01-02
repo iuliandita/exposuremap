@@ -94,7 +94,8 @@ func resolveBuildImage(
 }
 
 func unsafeBuildPath(path string) bool {
-	return validateStaticImportPath(path) != nil || strings.Contains(path, "git@")
+	// The loader rewrites included build paths with the separator of the platform.
+	return validateStaticImportPath(filepath.ToSlash(path)) != nil || strings.Contains(path, "git@")
 }
 
 // flagUnresolvedBuildInterpolation marks services whose build context,

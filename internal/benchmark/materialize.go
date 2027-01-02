@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -438,7 +439,7 @@ func readBoundedRegular(path string, maxBytes int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > maxBytes || info.Mode().Perm() != 0o600 {
+	if !info.Mode().IsRegular() || info.Size() > maxBytes || !privateMode(info.Mode()) {
 		return nil, fmt.Errorf("cached file %s is not a bounded regular 0600 file", filepath.Base(path))
 	}
 	file, err := os.Open(path)
@@ -454,6 +455,12 @@ func readBoundedRegular(path string, maxBytes int64) ([]byte, error) {
 		return nil, fmt.Errorf("cached file %s exceeds size limit", filepath.Base(path))
 	}
 	return content, nil
+}
+
+// privateMode reports whether only the owner can use the file. Windows has no
+// such mode bits, and access there follows the directory.
+func privateMode(mode os.FileMode) bool {
+	return runtime.GOOS == "windows" || mode.Perm() == 0o600
 }
 
 func validSHA256(value string) bool {

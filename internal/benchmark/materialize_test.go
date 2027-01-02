@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -64,7 +65,7 @@ func TestMaterializeWritesChecksummedImmutableCase(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Lstat(%s) error = %v", path, err)
 		}
-		if !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 {
+		if !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 && runtime.GOOS != "windows" {
 			t.Errorf("mode(%s) = %v, want regular 0600", path, info.Mode())
 		}
 	}
