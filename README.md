@@ -125,8 +125,18 @@ On Arch Linux, install [`exposuremap-bin`](https://aur.archlinux.org/packages/ex
 Download an archive for Linux, macOS, or Windows from the [releases](https://github.com/iuliandita/exposuremap/releases) and check it against `SHA256SUMS`, or build from source:
 
 ```sh
-go install github.com/iuliandita/exposuremap/cmd/exposuremap@v0.1.0
+go install github.com/iuliandita/exposuremap/cmd/exposuremap@v0.2.0
 ```
+
+Or run the container image. It is on `ghcr.io/iuliandita/exposuremap` and `docker.io/iuliandita/exposuremap`, for amd64 and arm64:
+
+```sh
+docker run --rm --network none --volume "$PWD:/work:ro" \
+  ghcr.io/iuliandita/exposuremap:v0.2.0 \
+  diff --base base/compose.yaml --head compose.yaml --format markdown
+```
+
+It runs as a non-root user. With `--read-only`, also pass `--tmpfs /tmp`, because the analyzer works on a temporary copy of the files.
 
 `v0.x` versions are prereleases. Rules, change kinds, and the report schema can still change between them.
 
@@ -148,7 +158,7 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - uses: iuliandita/exposuremap@v0.1.0
+      - uses: iuliandita/exposuremap@v0.2.0
         with:
           compose-file: compose.yaml
 ```
