@@ -21,7 +21,7 @@ func TestParse(t *testing.T) {
 			want:    []caddyfile.Route{route("a.test", "", "all requests", "app")},
 		},
 		"several addresses and upstreams": {
-			content: "a.test,\nhttp://b.test:8080 {\n\treverse_proxy http://app:80 other:80 app:81\n}\n",
+			content: "http://b.test:8080,\na.test a.test {\n\treverse_proxy http://app:80 other:80 app:81\n}\n",
 			want: []caddyfile.Route{
 				route("a.test, http://b.test:8080", "", "all requests", "app"),
 				route("a.test, http://b.test:8080", "", "all requests", "other"),
@@ -37,7 +37,7 @@ func TestParse(t *testing.T) {
 		"default order puts guards first": {
 			content: "a.test {\n\treverse_proxy app:80\n\thandle /api/* {\n\t\treverse_proxy api:80\n\t}\n\trespond @ext 403\n\t@ext not remote_ip private_ranges\n\tbasic_auth {\n\t\t{$USER} {$HASH}\n\t}\n}\n",
 			want: []caddyfile.Route{
-				route("a.test", "", "all requests", "app", "respond for @ext (not remote_ip private_ranges)", "basic_auth"),
+				route("a.test", "", "all requests", "app", "basic_auth", "respond for @ext (not remote_ip private_ranges)"),
 				route("a.test", "/api/*", "path /api/*", "api", "basic_auth"),
 			},
 		},

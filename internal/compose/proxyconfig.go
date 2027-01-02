@@ -37,7 +37,10 @@ func applyCaddyRoutes(
 			if !caddy {
 				expected = defaultCaddyfile
 			}
-			if _, _, mounted := mountedConfig(project, service, expected); !mounted {
+			// A service that only inherits the file, such as a backup job, does not.
+			own := service
+			own.VolumesFrom = nil
+			if _, _, mounted := mountedConfig(project, own, expected); !mounted {
 				continue
 			}
 		}
@@ -153,7 +156,8 @@ func mountedConfig(
 		return declared.File, content, true
 	}
 	longest := -1
-	for _, mount := range service.Volumes {
+	mounts, _ := serviceMounts(project, service)
+	for _, mount := range mounts {
 		at := path.Clean(mount.Target)
 		inside, covers := strings.CutPrefix(target, strings.TrimSuffix(at, "/")+"/")
 		if at != target && !covers || len(at) <= longest {

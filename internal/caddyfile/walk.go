@@ -41,7 +41,7 @@ func (walker *walker) walk(block []directive, current scope, literal bool) bool 
 		}
 	}
 	if !literal {
-		for _, item := range block {
+		for _, item := range inCaddyOrder(block, current.matchers) {
 			guard := guardText(item, current.matchers)
 			if slices.Contains(sortedGuards, item.name) {
 				handles, routes = append(handles, guard), append(routes, guard)

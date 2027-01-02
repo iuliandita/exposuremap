@@ -221,6 +221,36 @@ func TestPureServiceRenamesRequiresUniqueBoundaryFacts(t *testing.T) {
 	}
 }
 
+func TestPureServiceRenamesIgnoresSpelling(t *testing.T) {
+	revision := func(name, network, dockerName, source, target string) graph.Revision {
+		service := exposedService(name, network)
+		service.Mounts = []graph.Mount{{Type: "bind", Source: source, Target: target}, {Type: "volume", Source: "x", Target: "/x"}}
+		value := graph.Revision{Complete: true, Services: []graph.Service{service}}
+		if dockerName != "" {
+			value.NetworkNames = map[string]string{network: dockerName}
+		}
+		return graph.Normalize(value)
+	}
+	base := revision("old", "lan", "shared", "./data", "/data")
+	tests := map[string]struct {
+		head graph.Revision
+		want bool
+	}{
+		"host path":         {revision("new", "lan", "shared", "././data", "/data"), true},
+		"container path":    {revision("new", "lan", "shared", "./data", "/data/"), true},
+		"network key":       {revision("new", "office", "shared", "./data", "/data"), true},
+		"another network":   {revision("new", "lan", "other", "./data", "/data"), false},
+		"another host path": {revision("new", "lan", "shared", "./data2", "/data"), false},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			if got := pureServiceRenames(base, test.head)["old"] == "new"; got != test.want {
+				t.Fatalf("renamed = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
 func normalizedRevision(services ...graph.Service) graph.Revision {
 	return graph.Normalize(graph.Revision{Complete: true, Services: services})
 }

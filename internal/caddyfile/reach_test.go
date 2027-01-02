@@ -63,6 +63,15 @@ func TestParseFollowsTheOrderInWhichCaddyAnswers(t *testing.T) {
 			content: "handle /a/* {\n" + auth + "reverse_proxy a\n}\nreverse_proxy app",
 			want:    []string{"a: forward_auth auth:9000", "app"},
 		},
+		"guards in the order of Caddy": {
+			content: "respond /x 403\nabort /x\n@long path /longer/*\n@get method GET\nforward_auth g1\nforward_auth /b/* g3\nforward_auth @long g4\nforward_auth @get g2\nbasic_auth /x {\nu h\n}\nreverse_proxy app",
+			want: []string{"app: basic_auth for path /x, forward_auth g4 for @long (path /longer/*), forward_auth g3 for path /b/*, " +
+				"forward_auth g2 for @get (method GET), forward_auth g1, abort for path /x, respond for path /x"},
+		},
+		"guards in the written order": {
+			content: "route {\nrespond /x 403\nforward_auth g1\nreverse_proxy app\n}",
+			want:    []string{"app: respond for path /x, forward_auth g1"},
+		},
 		"status and body": {
 			content: "respond /a \"403\" 200\nrespond /b 403\nrespond /c \"no\" 404\nrespond /d \"4xx\"\nreverse_proxy app",
 			want:    []string{"app: respond for path /b, respond for path /c"},

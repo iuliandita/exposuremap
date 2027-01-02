@@ -24,6 +24,8 @@ func TestParseFileReadsCaddyfileRoutes(t *testing.T) {
 		"directory mount":     {proxy: "image: caddy:2\n    volumes: [./conf:/etc/caddy]", file: "conf/Caddyfile"},
 		"custom image":        {proxy: "image: example/proxy\n    volumes: [./Caddyfile:/etc/caddy/Caddyfile]", file: "Caddyfile"},
 		"path in the command": {proxy: "image: caddy:2\n    command: caddy run --config /srv/c\n    volumes: [./Caddyfile:/srv/c]", file: "Caddyfile"},
+		"inherited mount":     {proxy: "image: caddy:2\n    command: caddy run --config /c/main\n    volumes_from: [holder:ro]\n  holder:\n    image: example/holder\n    volumes: [./Caddyfile:/c/main]", file: "Caddyfile"},
+		"backup of the proxy": {proxy: "image: caddy:2\n    volumes: [./Caddyfile:/etc/caddy/Caddyfile]\n  backup:\n    image: example/backup\n    volumes_from: [proxy:ro]", file: "Caddyfile"},
 		"compose config":      {proxy: "image: caddy:2\n    configs: [{source: main, target: /etc/caddy/Caddyfile}]", extra: "configs:\n  main:\n    file: ./Caddyfile\n", file: "Caddyfile"},
 		"missing file":        {proxy: "image: caddy:2\n    volumes: [./Caddyfile:/etc/caddy/Caddyfile]", unread: true},
 		"no mount":            {proxy: "image: caddy:2", file: "Caddyfile", unread: true},

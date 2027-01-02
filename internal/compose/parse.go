@@ -86,13 +86,14 @@ func parseProjectDetails(
 			symbolicValues[variable] = sentinel
 		}
 	}
+	loaderLookup := func(variable string) (string, bool) {
+		value, exists := symbolicValues[variable]
+		return value, exists
+	}
 	normalizedOptions := func(normalized *loader.Options) {
 		options(normalized)
 		normalized.Interpolate.Substitute = substituteMissingRequired
-		normalized.Interpolate.LookupValue = func(variable string) (string, bool) {
-			value, exists := symbolicValues[variable]
-			return value, exists
-		}
+		normalized.Interpolate.LookupValue = loaderLookup
 	}
 	normalizedDetails := details
 	normalizedDetails.Environment = make(types.Mapping, len(symbolicValues))
@@ -105,7 +106,8 @@ func parseProjectDetails(
 	}
 
 	revision := graph.Revision{Complete: true, Services: make([]graph.Service, 0, len(project.Services))}
-	networks := networkLabels(model, project, lookup)
+	networks, names := networkLabels(model, project, lookup)
+	revision.NetworkNames = names
 	dropUnresolvedContent(model, project, lookup)
 	for _, serviceName := range project.ServiceNames() {
 		service := project.Services[serviceName]
@@ -120,7 +122,7 @@ func parseProjectDetails(
 			Privileged:       service.Privileged,
 			HostCapabilities: graph.HostCapabilities(service.CapAdd, service.CapDrop),
 			HostNetwork:      service.NetworkMode == "host",
-			Routes:           traefik.Routes(serviceLabels(model, service, lookup)),
+			Routes:           traefik.Routes(serviceLabels(model, service, lookup, loaderLookup)),
 			Networks:         serviceNetworks(service, networks),
 			Mounts:           mounts,
 		}

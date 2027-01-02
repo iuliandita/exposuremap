@@ -1,6 +1,8 @@
 package analyze
 
 import (
+	"cmp"
+	"path"
 	"slices"
 	"strings"
 
@@ -162,8 +164,8 @@ func sameServiceOrPureRename(base, head graph.Service, renamedServices map[strin
 func pureServiceRenames(base, head graph.Revision) map[string]string {
 	baseNames := serviceNames(base.Services)
 	headNames := serviceNames(head.Services)
-	baseServices := slices.Clone(base.Services)
-	headServices := slices.Clone(head.Services)
+	baseServices := boundaryFacts(base)
+	headServices := boundaryFacts(head)
 	slices.SortFunc(baseServices, compareServiceNames)
 	slices.SortFunc(headServices, compareServiceNames)
 	unmatchedBase := make([]graph.Service, 0, len(baseServices))
@@ -192,6 +194,39 @@ func pureServiceRenames(base, head graph.Revision) map[string]string {
 		renamed[baseService.Name] = headMatches[0].Name
 	}
 	return renamed
+}
+
+// boundaryFacts returns the services with one spelling for equal host paths and
+// for a network that only got another key.
+func boundaryFacts(revision graph.Revision) []graph.Service {
+	services := slices.Clone(revision.Services)
+	for index := range services {
+		service := &services[index]
+		service.Networks = slices.Clone(service.Networks)
+		for position, network := range service.Networks {
+			if name, named := revision.NetworkNames[network]; named {
+				service.Networks[position] = "name:" + name
+			}
+		}
+		slices.Sort(service.Networks)
+		service.Mounts = slices.Clone(service.Mounts)
+		for position := range service.Mounts {
+			mount := &service.Mounts[position]
+			mount.Target = path.Clean(mount.Target)
+			if mount.Type != "bind" {
+				continue
+			}
+			if windows, ok := graph.WindowsHostPath(mount.Source); ok {
+				mount.Source = windows
+			} else {
+				mount.Source = path.Clean(mount.Source)
+			}
+		}
+		slices.SortFunc(service.Mounts, func(left, right graph.Mount) int {
+			return cmp.Or(cmp.Compare(left.Target, right.Target), cmp.Compare(left.Source, right.Source))
+		})
+	}
+	return services
 }
 
 func matchingBoundaryFacts(service graph.Service, candidates []graph.Service) []graph.Service {

@@ -57,6 +57,26 @@ func TestParseFileReadsEqualSpellingsAlike(t *testing.T) {
 			web + "    ports: [\"127.0.0.1:8080:80\", \"0.0.0.0:81:81\"]\n",
 			web + "    ports: [\"8080:80\", \"0.0.0.0:81:81\"]\nnetworks:\n  default: {driver_opts: {com.docker.network.bridge.host_binding_ipv4: 127.0.0.1}}\n",
 		},
+		"any free host port": {
+			web + "    ports: [\"80\"]\n",
+			web + "    ports: [{target: 80, published: \"0\"}]\n",
+		},
+		"range of one host port": {
+			web + "    ports: [\"8080:80\"]\n",
+			web + "    ports: [{target: 80, published: \"8080-8080\"}]\n",
+		},
+		"default next to a variable without a value": {
+			web + "    labels: [\"traefik.http.routers.app.rule=Host(`app.${MISSING}`)\"]\n",
+			web + "    labels: [\"traefik.http.routers.${NAME:-app}.rule=Host(`${HOST:-app}.${MISSING}`)\"]\n",
+		},
+		"default in a command next to a variable without a value": {
+			"services:\n  web:\n    image: traefik:v3\n    command: [\"--entrypoints.web.address=:${MISSING}\"]\n",
+			"services:\n  web:\n    image: traefik:v3\n    command: [\"--entrypoints.${NAME:-web}.address=:${MISSING}\"]\n",
+		},
+		"label without a value that a later one replaces": {
+			web + "    labels: [\"traefik.http.routers.app.rule=new\"]\n",
+			web + "    labels: [\"traefik.http.routers.${NAME:-app}.rule=${MISSING}\", \"traefik.http.routers.app.rule=new\"]\n",
+		},
 		"label key set twice": {
 			web + "    labels: [\"traefik.http.routers.r8080.rule=new\"]\n",
 			web + "    labels: [\"traefik.http.routers.r${SET}.rule=new\", \"traefik.http.routers.r8080.rule=new\"]\n",
@@ -107,6 +127,13 @@ func TestParseFileIdentifiesNetworksByName(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestParseFileKeepsLabelWithTheVariableOfAPort(t *testing.T) {
+	revision := parseFacts(t, "services:\n  web:\n    image: nginx\n    ports: [\"${PORT}:80\"]\n    labels: [\"traefik.http.routers.app.rule=Host(`${PORT}`)\"]\n")
+	if routes := revision.Services[0].Routes; len(routes) != 1 || routes[0].Rule != "Host(`${PORT}`)" {
+		t.Fatalf("routes = %#v, want the rule as written", routes)
 	}
 }
 

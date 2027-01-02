@@ -153,6 +153,7 @@ func blockLines(lines [][]token, start int) (body [][]token, next int, ok bool) 
 	return nil, 0, false
 }
 
+// siteName joins the addresses in one order, because theirs has no meaning.
 func siteName(header []token) string {
 	var addresses []string
 	for _, current := range header {
@@ -162,7 +163,8 @@ func siteName(header []token) string {
 			}
 		}
 	}
-	return strings.Join(addresses, ", ")
+	slices.Sort(addresses)
+	return strings.Join(slices.Compact(addresses), ", ")
 }
 
 // changesOrder reports whether the global options move a directive whose

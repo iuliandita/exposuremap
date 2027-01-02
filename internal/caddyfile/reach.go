@@ -1,6 +1,7 @@
 package caddyfile
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 )
@@ -117,6 +118,51 @@ func unreachable(block []directive, literal bool) map[int]bool {
 	return hidden
 }
 
+// guardOrder is the order of the directives that can hold a guard.
+var guardOrder = map[string]int{
+	"basic_auth": 1, "basicauth": 1, "forward_auth": 2, "handle": 3, "handle_path": 4, "route": 5, "abort": 6, "error": 7, "respond": 8,
+}
+
+// inCaddyOrder returns the directives that can hold a guard as Caddy sorts them
+// outside a route block: by name, then the longest path first, and those
+// without a matcher last. Other matchers keep the written order.
+func inCaddyOrder(block []directive, matchers map[string]string) []directive {
+	sorted := slices.DeleteFunc(slices.Clone(block), func(item directive) bool { return guardOrder[item.name] == 0 })
+	slices.SortStableFunc(sorted, func(left, right directive) int {
+		if order := cmp.Compare(guardOrder[left.name], guardOrder[right.name]); order != 0 {
+			return order
+		}
+		leftPath, rightPath := singlePath(left, matchers), singlePath(right, matchers)
+		if leftPath == "" || rightPath == "" {
+			return cmp.Compare(min(len(matcherKey(right)), 1), min(len(matcherKey(left)), 1))
+		}
+		leftStart, rightStart := strings.TrimSuffix(leftPath, "*"), strings.TrimSuffix(rightPath, "*")
+		if leftStart == rightStart {
+			return cmp.Compare(len(leftPath), len(rightPath))
+		}
+		return cmp.Or(cmp.Compare(len(rightStart), len(leftStart)), cmp.Compare(leftStart, rightStart))
+	})
+	return sorted
+}
+
+// singlePath returns the path that the matcher asks for, if it names just one.
+func singlePath(item directive, matchers map[string]string) string {
+	conditions, _ := matcher(item, matchers)
+	if text, named := matchers[matcherKey(item)]; named {
+		conditions = text
+	}
+	var paths []string
+	for condition := range strings.SplitSeq(conditions, "; ") {
+		if fields := strings.Fields(condition); len(fields) > 1 && fields[0] == "path" {
+			paths = append(paths, fields[1:]...)
+		}
+	}
+	if len(paths) != 1 {
+		return ""
+	}
+	return paths[0]
+}
+
 // passes reports whether the directive hands requests on, apart from those that a
 // guard rejects.
 func passes(item directive) bool {
@@ -137,7 +183,11 @@ func passedGuards(item directive, matchers map[string]string, outer ...string) [
 	}
 	matchers = withMatchers(item.block, matchers)
 	var guards []string
-	for _, inner := range item.block {
+	block := item.block
+	if item.name != "route" {
+		block = inCaddyOrder(block, matchers)
+	}
+	for _, inner := range block {
 		if guard := guardText(inner, matchers, outer...); guard != "" {
 			guards = append(guards, guard)
 		}
