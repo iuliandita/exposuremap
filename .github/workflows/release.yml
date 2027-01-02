@@ -127,3 +127,14 @@ jobs:
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: cosign sign --yes "$GHCR_IMAGE@$DIGEST" "$HUB_IMAGE@$DIGEST"
+
+  packages:
+    needs: release
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write # start the packages workflow
+    steps:
+      - name: Update the Homebrew and AUR packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run packages.yml --repo "$GITHUB_REPOSITORY" --ref develop --field "tag=$GITHUB_REF_NAME"
