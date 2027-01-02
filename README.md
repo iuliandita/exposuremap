@@ -114,6 +114,14 @@ For services with a local build, the adapter reads the referenced Dockerfile onl
 
 ## Install
 
+With Homebrew, on macOS or Linux:
+
+```sh
+brew install iuliandita/tap/exposuremap
+```
+
+On Arch Linux, install [`exposuremap-bin`](https://aur.archlinux.org/packages/exposuremap-bin) from the AUR.
+
 Download an archive for Linux or macOS from the [releases](https://github.com/iuliandita/exposuremap/releases) and check it against `SHA256SUMS`, or build from source:
 
 ```sh
