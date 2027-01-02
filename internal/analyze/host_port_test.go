@@ -107,6 +107,13 @@ func TestCompareReportsHostPortChanges(t *testing.T) {
 				removed("db", "*:3306->3306/tcp"),
 			},
 		},
+		"another loopback address": {
+			base: normalizedRevision(service("db", loopback)),
+			head: normalizedRevision(service("db", graph.Binding{HostIP: "127.0.0.42", Published: "3306", Target: 3306})),
+			want: []report.Change{
+				changed("db", "127.0.0.1:3306->3306/tcp", "127.0.0.42:3306->3306/tcp", "The host address changed. "+hostOnly),
+			},
+		},
 		"ephemeral ports are not the same host port": {
 			base: normalizedRevision(service("db", graph.Binding{Target: 80})),
 			head: normalizedRevision(service("db", graph.Binding{Target: 5432})),
